@@ -1,11 +1,12 @@
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.db import transaction
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
-from .models import Terreno, Ciclo, ResultadoLaboratorio, DatoClimatico, Municipio, Hibrido
+from .models import Terreno, Ciclo, ResultadoLaboratorio, DatoClimatico, Municipio, Hibrido, CambioRegistro
 from .auth_utils import create_user, is_initial_jefe
 from .utils.milk_calculator import calcular_metricas_milk2024, datos_milk2024
 
@@ -186,3 +187,62 @@ class CicloSerializer(serializers.ModelSerializer):
             return None
         datos = datos_milk2024(lab.ms, lab.pc, lab.gc, lab.cen, lab.fdn, lab.cnf, lab.rms)
         return calcular_metricas_milk2024(datos)['leche_ha']
+
+
+class LaboratorioEdicionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ResultadoLaboratorio
+        exclude = ['id', 'ciclo']
+
+
+def _texto(valor):
+    return None if valor is None else str(valor)
+
+
+class CicloEdicionSerializer(serializers.ModelSerializer):
+    """Corrección parcial de un ciclo y su resultado de laboratorio; registra cada campo cambiado."""
+    laboratorio = LaboratorioEdicionSerializer(required=False)
+
+    class Meta:
+        model = Ciclo
+        fields = ['terreno', 'hibrido', 'year', 'fecha_siembra', 'fecha_cosecha', 'condicion', 'laboratorio']
+
+    @transaction.atomic
+    def update(self, ciclo, validated_data):
+        usuario = self.context['request'].user
+        cambios = []
+
+        def aplicar(obj, valores, prefijo=''):
+            for campo, nuevo in valores.items():
+                anterior = getattr(obj, campo)
+                if anterior != nuevo:
+                    cambios.append(CambioRegistro(
+                        ciclo=ciclo, usuario=usuario, campo=prefijo + campo,
+                        valor_anterior=_texto(anterior), valor_nuevo=_texto(nuevo),
+                    ))
+                    setattr(obj, campo, nuevo)
+
+        lab_data = validated_data.pop('laboratorio', None)
+        aplicar(ciclo, validated_data)
+        if cambios:
+            ciclo.save()
+        if lab_data:
+            lab = ResultadoLaboratorio.objects.filter(ciclo=ciclo).first() or ResultadoLaboratorio(ciclo=ciclo)
+            n = len(cambios)
+            aplicar(lab, lab_data, 'laboratorio.')
+            if len(cambios) > n:
+                lab.save()
+        CambioRegistro.objects.bulk_create(cambios)
+        return ciclo
+
+    def to_representation(self, instance):
+        ciclo = Ciclo.objects.select_related('hibrido', 'laboratorio', 'terreno__municipio__estado').get(pk=instance.pk)
+        return CicloSerializer(ciclo, context=self.context).data
+
+
+class CambioRegistroSerializer(serializers.ModelSerializer):
+    usuario = serializers.StringRelatedField()
+
+    class Meta:
+        model = CambioRegistro
+        fields = ['id', 'campo', 'valor_anterior', 'valor_nuevo', 'usuario', 'fecha']

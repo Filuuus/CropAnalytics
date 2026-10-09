@@ -3,7 +3,7 @@ from datetime import date
 from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIRequestFactory
 
-from .models import Ciclo, Estado, Hibrido, Municipio, ResultadoLaboratorio, Terreno
+from .models import CambioRegistro, Ciclo, Estado, Hibrido, Municipio, ResultadoLaboratorio, Terreno
 from .utils.location_recommender import cargar_historial_regional, calcular_relevancia_regional
 from .views import OptimizarSemillaView
 from .serializers import CicloSerializer
@@ -272,3 +272,48 @@ class OptimizarSemillaTests(TestCase):
             with self.assertNumQueries(0):
                 respuesta = self.consultar(municipio_id=valor)
             self.assertEqual(respuesta.status_code, 400)
+
+
+class RegistroCiclosTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from .auth_utils import create_user
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Arandas')
+        terreno = Terreno.objects.create(municipio=municipio, latitud_gps=20.7, longitud_gps=-102.3)
+        cls.ciclo = Ciclo.objects.create(hibrido=Hibrido.objects.create(nombre='H1'), terreno=terreno,
+                                         year=2023, condicion='Riego')
+        ResultadoLaboratorio.objects.create(ciclo=cls.ciclo, rms=24, ms=35, pc=8.5, gc=3.2, cen=4, fdn=42)
+        cls.investigador = create_user(name='Ana', email='ana@ejemplo.mx', password='x')
+        cls.jefe = create_user(name='Beto', email='beto@ejemplo.mx', password='x')
+        cls.jefe.role = 'JEFE'
+        cls.jefe.save()
+
+    def patch(self, usuario, datos):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        if usuario:
+            client.force_authenticate(usuario)
+        return client.patch(f'/api/ciclos/{self.ciclo.pk}/', datos, format='json'), client
+
+    def test_solo_jefe_o_sadmin_corrige(self):
+        self.assertEqual(self.patch(None, {'year': 2024})[0].status_code, 401)
+        self.assertEqual(self.patch(self.investigador, {'year': 2024})[0].status_code, 403)
+        self.assertEqual(CambioRegistro.objects.count(), 0)
+
+    def test_correccion_registra_solo_campos_cambiados(self):
+        resp, client = self.patch(self.jefe, {'year': 2024, 'condicion': 'Riego', 'laboratorio': {'ms': 36, 'pc': 8.5}})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data['year'], 2024)
+        self.assertEqual(resp.data['laboratorio_info']['ms'], 36)
+        self.assertIsNotNone(resp.data['leche_ha'])
+        cambios = client.get(f'/api/ciclos/{self.ciclo.pk}/cambios/').data
+        self.assertEqual(sorted((c['campo'], c['valor_anterior'], c['valor_nuevo']) for c in cambios),
+                         [('laboratorio.ms', '35.0', '36.0'), ('year', '2023', '2024')])
+        self.assertEqual(cambios[0]['usuario'], 'beto@ejemplo.mx')
+
+    def test_valor_invalido_no_cambia_nada(self):
+        resp, _ = self.patch(self.jefe, {'year': 2025, 'laboratorio': {'ms': 'abc'}})
+        self.assertEqual(resp.status_code, 400)
+        self.ciclo.refresh_from_db()
+        self.assertEqual(self.ciclo.year, 2023)
+        self.assertEqual(CambioRegistro.objects.count(), 0)

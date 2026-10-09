@@ -26,6 +26,11 @@
         >Analíticas</a
       >
       <a
+        routerLink="/registro" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="closeMenus()"
+        class="nav-link"
+        >Registro</a
+      >
+      <a
         routerLink="/soil-analysis" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="closeMenus()"
         class="nav-link nav-feature nav-smap"
       >

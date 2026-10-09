@@ -204,3 +204,20 @@ class PanoramaCelda(models.Model):
 
     def __str__(self):
         return f"Panorama({self.celda_id}, {self.anio_inicio}-{self.anio_fin})"
+
+
+# --- 9. BITÁCORA DE CORRECCIONES DEL REGISTRO ---
+class CambioRegistro(models.Model):
+    """Un campo corregido desde el registro; `campo` es 'year' o 'laboratorio.ms'."""
+    ciclo = models.ForeignKey(Ciclo, on_delete=models.CASCADE, related_name='cambios')
+    usuario = models.ForeignKey(UsuarioCustom, null=True, on_delete=models.SET_NULL, related_name='+')
+    campo = models.CharField(max_length=50)
+    valor_anterior = models.TextField(null=True, blank=True)
+    valor_nuevo = models.TextField(null=True, blank=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-fecha', '-id']
+
+    def __str__(self):
+        return f"Cambio({self.ciclo_id}, {self.campo})"

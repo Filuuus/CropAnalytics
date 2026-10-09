@@ -1,0 +1,175 @@
+<div class="ca-page">
+  <header-1></header-1>
+
+  <main class="ca-container">
+    <div class="mb-6">
+      <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">Registro de ensayos</h1>
+      <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
+        Historial completo de ciclos y resultados de laboratorio.
+        @if (puedeEditar()) { Selecciona un ciclo para corregir sus valores; cada cambio queda registrado. }
+      </p>
+    </div>
+
+    <section class="ca-card mb-6 p-4">
+      <div class="grid gap-3 md:grid-cols-[1fr_160px_160px]">
+        <input class="ca-control" type="search" aria-label="Buscar por ID, híbrido o municipio"
+          placeholder="Buscar por ID, híbrido o municipio"
+          [value]="busqueda()" (input)="filtrar('busqueda', $any($event.target).value)" />
+        <select class="ca-control" aria-label="Año" [value]="anio()" (change)="filtrar('anio', $any($event.target).value)">
+          <option value="">Todos los años</option>
+          @for (a of anios(); track a) { <option [value]="a">{{ a }}</option> }
+        </select>
+        <select class="ca-control" aria-label="Condición" [value]="condicion()" (change)="filtrar('condicion', $any($event.target).value)">
+          <option value="">Riego y temporal</option>
+          <option value="Riego">Riego</option>
+          <option value="Temporal">Temporal</option>
+        </select>
+      </div>
+    </section>
+
+    @if (error() && !seleccionado()) {
+    <div role="alert" class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">{{ error() }}</div>
+    }
+
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_440px]">
+      @if (seleccionado(); as c) {
+      <aside class="ca-card p-4 lg:sticky lg:top-4 lg:order-2" aria-labelledby="detalle-titulo">
+        <div class="mb-4 flex items-start justify-between gap-2">
+          <h2 id="detalle-titulo" class="text-lg font-bold text-slate-900 dark:text-slate-100">
+            Ciclo #{{ c.id }} · {{ c.hibrido_nombre }}
+          </h2>
+          <button type="button" class="ca-button-secondary" (click)="cerrar()">Cerrar</button>
+        </div>
+
+        @if (mensaje()) {
+        <div role="status" class="mb-3 rounded-lg border border-green-200 bg-green-50 p-2 text-sm text-green-700 dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-200">{{ mensaje() }}</div>
+        }
+        @if (error()) {
+        <div role="alert" class="mb-3 rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">{{ error() }}</div>
+        }
+
+        <form [formGroup]="form" (ngSubmit)="guardar()">
+          <fieldset [disabled]="!puedeEditar() || guardando()" class="grid grid-cols-2 gap-3 text-sm">
+            <legend class="sr-only">Datos del ciclo</legend>
+            <label class="flex flex-col gap-1">Año
+              <input class="ca-control" type="number" formControlName="year" />
+            </label>
+            <label class="flex flex-col gap-1">Condición
+              <select class="ca-control" formControlName="condicion">
+                <option value="Riego">Riego</option>
+                <option value="Temporal">Temporal</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">Siembra
+              <input class="ca-control" type="date" formControlName="fecha_siembra" />
+            </label>
+            <label class="flex flex-col gap-1">Cosecha
+              <input class="ca-control" type="date" formControlName="fecha_cosecha" />
+            </label>
+            <label class="col-span-2 flex flex-col gap-1">Híbrido
+              <select class="ca-control" formControlName="hibrido">
+                @for (h of hibridos(); track h.id) { <option [ngValue]="h.id">{{ h.nombre }}</option> }
+              </select>
+            </label>
+            <label class="col-span-2 flex flex-col gap-1">Terreno
+              <select class="ca-control" formControlName="terreno">
+                @for (t of terrenos(); track t.id) { <option [ngValue]="t.id">{{ t.nombre }}</option> }
+              </select>
+            </label>
+          </fieldset>
+
+          <fieldset formGroupName="laboratorio" [disabled]="!puedeEditar() || guardando()" class="mt-4 grid grid-cols-3 gap-3 text-sm">
+            <legend class="mb-2 font-semibold text-slate-700 dark:text-slate-200">Laboratorio</legend>
+            @for (k of lab; track k) {
+            <label class="flex flex-col gap-1 uppercase">{{ k }}
+              <input class="ca-control" type="number" step="any" [formControlName]="k" />
+            </label>
+            }
+          </fieldset>
+
+          <p class="mt-3 text-sm text-slate-600 dark:text-slate-300">
+            Leche/ha (MILK2024): <strong>{{ c.leche_ha === null ? '—' : (c.leche_ha | number: '1.0-0') }}</strong>
+          </p>
+
+          @if (puedeEditar()) {
+          <button type="submit" class="ca-button-primary mt-4 w-full" [disabled]="guardando()">
+            {{ guardando() ? 'Guardando…' : 'Guardar cambios' }}
+          </button>
+          }
+        </form>
+
+        @if (puedeEditar()) {
+        <h3 class="mt-6 mb-2 font-semibold text-slate-800 dark:text-slate-100">Historial de cambios</h3>
+        @if (cambios().length) {
+        <ul class="max-h-64 space-y-2 overflow-y-auto text-xs text-slate-600 dark:text-slate-300">
+          @for (m of cambios(); track m.id) {
+          <li class="rounded border border-slate-200 p-2 dark:border-slate-700">
+            <strong>{{ m.campo }}</strong>: {{ m.valor_anterior ?? '—' }} → {{ m.valor_nuevo ?? '—' }}
+            <div class="text-slate-500 dark:text-slate-400">{{ m.usuario ?? 'usuario eliminado' }} · {{ m.fecha | date: 'yyyy-MM-dd HH:mm' }}</div>
+          </li>
+          }
+        </ul>
+        } @else {
+        <p class="text-xs text-slate-500 dark:text-slate-400">Sin cambios registrados.</p>
+        }
+        }
+      </aside>
+      }
+
+      <section class="ca-card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-700">
+            <caption class="sr-only">Ciclos de ensayo</caption>
+            <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800/70 dark:text-slate-300">
+              <tr>
+                <th scope="col" class="px-3 py-3">ID</th>
+                <th scope="col" class="px-3 py-3">Año</th>
+                <th scope="col" class="px-3 py-3">Municipio</th>
+                <th scope="col" class="px-3 py-3">Híbrido</th>
+                <th scope="col" class="px-3 py-3">Condición</th>
+                <th scope="col" class="px-3 py-3 text-right">MS</th>
+                <th scope="col" class="px-3 py-3 text-right">PC</th>
+                <th scope="col" class="px-3 py-3 text-right">FDN</th>
+                <th scope="col" class="px-3 py-3 text-right">RMS</th>
+                <th scope="col" class="px-3 py-3 text-right">Leche/ha</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              @if (cargando()) {
+              <tr><td colspan="10" class="px-3 py-6 text-center text-slate-500">Cargando…</td></tr>
+              }
+              @for (c of visibles(); track c.id) {
+              <tr [class]="seleccionado()?.id === c.id ? 'bg-emerald-50 dark:bg-emerald-900/30' : ''" class="text-slate-700 dark:text-slate-200">
+                <td class="px-3 py-2">
+                  <button type="button" class="font-semibold text-emerald-700 underline dark:text-emerald-400"
+                    [attr.aria-label]="'Ver ciclo ' + c.id" (click)="abrir(c)">{{ c.id }}</button>
+                </td>
+                <td class="px-3 py-2">{{ c.year }}</td>
+                <td class="px-3 py-2">{{ c.terreno_municipio }}</td>
+                <td class="px-3 py-2">{{ c.hibrido_nombre }}</td>
+                <td class="px-3 py-2">{{ c.condicion }}</td>
+                <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.ms ?? '—' }}</td>
+                <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.pc ?? '—' }}</td>
+                <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.fdn ?? '—' }}</td>
+                <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.rms ?? '—' }}</td>
+                <td class="px-3 py-2 text-right">{{ c.leche_ha === null ? '—' : (c.leche_ha | number: '1.0-0') }}</td>
+              </tr>
+              } @empty {
+              @if (!cargando()) {
+              <tr><td colspan="10" class="px-3 py-6 text-center text-slate-500">Sin resultados.</td></tr>
+              }
+              }
+            </tbody>
+          </table>
+        </div>
+        <nav class="flex items-center justify-between gap-2 border-t border-slate-200 p-3 text-sm dark:border-slate-700" aria-label="Paginación">
+          <span class="text-slate-600 dark:text-slate-300">{{ filtrados().length }} ciclos · página {{ pagina() + 1 }} de {{ paginas() }}</span>
+          <div class="flex gap-2">
+            <button type="button" class="ca-button-secondary" [disabled]="pagina() === 0" (click)="irA(pagina() - 1)">Anterior</button>
+            <button type="button" class="ca-button-secondary" [disabled]="pagina() + 1 >= paginas()" (click)="irA(pagina() + 1)">Siguiente</button>
+          </div>
+        </nav>
+      </section>
+    </div>
+  </main>
+</div>
