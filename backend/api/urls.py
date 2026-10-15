@@ -10,13 +10,10 @@ from .views import (
     RegisterView,
     TerrenoViewSet,
     UserAdminViewSet,
-    CalcularProductorView,
-    CalcularProductorGeoView,
     OptimizarSemillaView,
     EstadoListView,
     MunicipioListView,
     MapaEstadisticasView,
-    SoilMoistureAnalysisView,
     PlotListView,
     RecomendacionHumedadView,
 )
@@ -34,14 +31,11 @@ urlpatterns = [
     path('auth/token/refresh/', TokenRefreshView.as_view(), name='token-refresh'),
     path('auth/logout/', LogoutView.as_view(), name='auth-logout'),
     path('auth/me/', MeView.as_view(), name='auth-me'),
-    path('calcular-productor/', CalcularProductorView.as_view(), name='calcular-productor'),
-    path('calcular-productor-geo/', CalcularProductorGeoView.as_view(), name='calcular-productor-geo'),
     path('optimizar-semilla/', OptimizarSemillaView.as_view(), name='optimizar-semilla'),
     path('estados/', EstadoListView.as_view(), name='estados-list'),
     path('municipios/', MunicipioListView.as_view(), name='municipios-list'),
     path('mapa-estadisticas/', MapaEstadisticasView.as_view(), name='mapa-estadisticas'),
     # Soil Moisture ML Pipeline
-    path('soil-moisture/', SoilMoistureAnalysisView.as_view(), name='soil-moisture-analysis'),
     path('soil-moisture/plots/', PlotListView.as_view(), name='soil-moisture-plots'),
     # Soil-moisture-aware hybrid recommendation
     path('recomendacion-humedad/', RecomendacionHumedadView.as_view(), name='recomendacion-humedad'),

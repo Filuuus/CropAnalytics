@@ -78,7 +78,7 @@ class EconomiaEnsilajeTests(SimpleTestCase):
 class PuntuacionHibridosTests(SimpleTestCase):
     @staticmethod
     def candidato(nombre, leche_ton, rendimiento):
-        return {'hibrido': {'nombre': nombre}, '_leche_ton': leche_ton, '_adj_yield': rendimiento,
+        return {'hibrido': {'nombre': nombre}, '_leche_ton': leche_ton, '_rendimiento': rendimiento,
                 '_ndf': 45.0, '_consistency': 0.8}
 
     def orden(self, suitability, riego):
