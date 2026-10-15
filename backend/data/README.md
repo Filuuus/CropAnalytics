@@ -37,5 +37,4 @@ digestibilidad del almidón a 7 h (DALM7), de la materia seca a 48 h (DMS48) y d
    ecuaciones ni constantes; hoy el almidón se estima como min(30, CNF), por eso la leche por
    hectárea no coincide con LecheHA del reporte (NA975 en Zapotlanejo: 33,713 contra 31,210 kg/ha).
 3. Agregar las columnas al CSV y al formulario de captura, y volver a cargar EHMF 2025.
-4. No mostrar leche por hectárea cuando falta la composición del forraje.
-5. Opcional: guardar la precipitación del ciclo en `DatoClimatico` (Zapotlanejo: 721 mm en 134 días).
+4. Opcional: guardar la precipitación del ciclo en `DatoClimatico` (Zapotlanejo: 721 mm en 134 días).

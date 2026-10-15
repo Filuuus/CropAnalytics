@@ -1,14 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 import { environment } from '../../../environments/environment';
 import { Header } from '../../shared/components/header/Header';
 import { Footer } from '../../shared/components/footer/Footer';
-import { AuthService } from '../../auth/services/auth.service';
 
 interface Terreno {
   id: number;
@@ -48,8 +46,6 @@ export const CAMPOS_LAB = [
 })
 export class InvestigadorComponent {
   private readonly http = inject(HttpClient);
-  private readonly router = inject(Router);
-  readonly authService = inject(AuthService);
 
   readonly camposLab = CAMPOS_LAB;
   readonly terrenos = toSignal(this.http.get<Terreno[]>(`${environment.apiUrl}/terrenos/`), { initialValue: [] });
@@ -89,10 +85,6 @@ export class InvestigadorComponent {
   elegirMunicipio(valor: string) {
     this.municipio.set(valor ? Number(valor) : null);
     this.form.controls.terreno.setValue(null);
-  }
-
-  switchToJefe() {
-    this.router.navigate(['/captura/jefe']);
   }
 
   invalido(campo: string): boolean {

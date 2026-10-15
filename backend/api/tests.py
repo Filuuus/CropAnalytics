@@ -352,6 +352,12 @@ class CapturaCiclosTests(TestCase):
         self.assertEqual(resp.data['laboratorio_info']['ms'], 35)
         self.assertIsNotNone(resp.data['leche_ha'])
 
+    def test_sin_composicion_no_estima_leche(self):
+        resp = self.post(self.investigador, self.datos(laboratorio={'ms': 51.8, 'rms': 20.5}))
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['laboratorio_info']['rms'], 20.5)
+        self.assertIsNone(resp.data['leche_ha'])
+
     def test_hibrido_nuevo_y_sin_laboratorio(self):
         resp = self.post(self.investigador, self.datos(hibrido_nombre='Experimental 1', hibrido_marca='',
                                                        laboratorio={'ms': None}))
