@@ -319,6 +319,91 @@ class RegistroCiclosTests(TestCase):
         self.assertEqual(CambioRegistro.objects.count(), 0)
 
 
+class CapturaCiclosTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from .auth_utils import create_user
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Arandas')
+        cls.terreno = Terreno.objects.create(municipio=municipio, latitud_gps=20.7, longitud_gps=-102.3)
+        Hibrido.objects.create(nombre='P4082W', marca='Pioneer')
+        cls.investigador = create_user(name='Ana', email='ana@ejemplo.mx', password='x')
+
+    def post(self, usuario, datos):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        if usuario:
+            client.force_authenticate(usuario)
+        return client.post('/api/ciclos/', datos, format='json')
+
+    def datos(self, **extra):
+        return {'terreno': self.terreno.pk, 'hibrido_nombre': 'p4082w', 'hibrido_marca': 'pioneer',
+                'year': 2026, 'condicion': 'Temporal', 'fecha_siembra': '2026-06-20', **extra}
+
+    def test_requiere_sesion(self):
+        self.assertEqual(self.post(None, self.datos()).status_code, 401)
+        self.assertEqual(Ciclo.objects.count(), 0)
+
+    def test_captura_con_laboratorio_reusa_hibrido(self):
+        lab = {'rms': 24, 'ms': 35, 'pc': 8.5, 'gc': 3.2, 'cen': 4, 'fdn': 42, 'cnf': 38}
+        resp = self.post(self.investigador, self.datos(laboratorio=lab))
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(Hibrido.objects.count(), 1)
+        self.assertEqual(resp.data['hibrido_nombre'], 'P4082W')
+        self.assertEqual(resp.data['laboratorio_info']['ms'], 35)
+        self.assertIsNotNone(resp.data['leche_ha'])
+
+    def test_hibrido_nuevo_y_sin_laboratorio(self):
+        resp = self.post(self.investigador, self.datos(hibrido_nombre='Experimental 1', hibrido_marca='',
+                                                       laboratorio={'ms': None}))
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(Hibrido.objects.count(), 2)
+        self.assertFalse(ResultadoLaboratorio.objects.exists())
+
+    def test_cosecha_antes_de_siembra_no_guarda(self):
+        resp = self.post(self.investigador, self.datos(fecha_cosecha='2026-05-01'))
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('fecha_cosecha', resp.data)
+        self.assertEqual(Ciclo.objects.count(), 0)
+
+
+class ImportarCiclosTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from .auth_utils import create_user
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Zapotlanejo')
+        cls.terreno = Terreno.objects.create(municipio=municipio, latitud_gps=20.75, longitud_gps=-103.11)
+        cls.investigador = create_user(name='Ana', email='ana@ejemplo.mx', password='x')
+
+    def importar(self, texto):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(self.investigador)
+        archivo = SimpleUploadedFile('datos.csv', texto.encode('utf-8'), content_type='text/csv')
+        return client.post('/api/ciclos/importar/', {'archivo': archivo}, format='multipart')
+
+    def csv(self, *filas):
+        cab = 'terreno,hibrido_marca,hibrido_nombre,year,condicion,fecha_siembra,fecha_cosecha,pem,dff,ms,pc,gc,cen,fdn,cnf,rms\n'
+        return cab + ''.join(f'{self.terreno.pk},{f}\n' for f in filas)
+
+    def test_importa_y_no_duplica(self):
+        datos = self.csv('NOVASEM,NA975,2025,Temporal,2025-07-06,2025-11-17,90.2,69,56.1,6.72,2.57,4.04,40.5,46.2,22.9',
+                         'ASPROS,Cromo,2025,Temporal,2025-07-06,2025-11-17,90.9,71,51.8,,,,,,20.5')
+        resp = self.importar(datos)
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['creados'], 2)
+        self.assertEqual(ResultadoLaboratorio.objects.get(ciclo__hibrido__nombre='Cromo').rms, 20.5)
+        self.assertEqual(self.importar(datos).data, {'creados': 0, 'omitidos': 2, 'errores': []})
+        self.assertEqual(Ciclo.objects.count(), 2)
+
+    def test_fila_invalida_no_guarda_nada(self):
+        resp = self.importar(self.csv('NOVASEM,NA975,2025,Temporal,,,,,,,,,,,22.9',
+                                      'ASPROS,Cromo,2025,Sequía,,,,,,,,,,,20.5'))
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data['errores'][0]['fila'], 3)
+        self.assertEqual(Ciclo.objects.count(), 0)
+
+
 class DescargaAppeearsTests(SimpleTestCase):
     def test_une_un_producto_solo_cuando_tiene_todas_sus_partes(self):
         import os

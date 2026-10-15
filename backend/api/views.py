@@ -2,6 +2,10 @@
 # Create your views here.
 from django.contrib.auth import get_user_model
 from rest_framework import filters, mixins, status, viewsets
+import csv
+import io
+
+from django.db import transaction
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
@@ -9,12 +13,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
-from .models import Terreno, Ciclo
+from .models import Terreno, Ciclo, ResultadoLaboratorio
 from .auth_utils import active_jefe_count, is_initial_jefe
-from .permissions import IsJefeOrSadmin
+from .permissions import IsInvestigadorOrHigher, IsJefeOrSadmin
 from .serializers import (
     AdminUserSerializer,
     CambioRegistroSerializer,
+    CicloCapturaSerializer,
     CicloEdicionSerializer,
     CicloSerializer,
     GoogleLoginSerializer,
@@ -177,21 +182,74 @@ class TerrenoViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Terreno.objects.select_related('municipio__estado').all()
     serializer_class = TerrenoSerializer
 
-class CicloViewSet(mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSet):
+class CicloViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSet):
     """
-    Devuelve los ciclos agrícolas (público). JEFE y SADMIN corrigen valores con PATCH;
-    cada campo cambiado queda en CambioRegistro (GET /ciclos/{id}/cambios/).
+    Devuelve los ciclos agrícolas (público). INVESTIGADOR, JEFE y SADMIN capturan ciclos nuevos
+    con POST; JEFE y SADMIN corrigen valores con PATCH y cada campo cambiado queda en
+    CambioRegistro (GET /ciclos/{id}/cambios/).
     Optimizado con select_related para cargar híbrido y laboratorio en una sola consulta.
     """
-    http_method_names = ['get', 'patch', 'head', 'options']
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
 
     def get_permissions(self):
+        if self.action in ('create', 'importar'):
+            return [IsInvestigadorOrHigher()]
         if self.action in ('partial_update', 'cambios'):
             return [IsJefeOrSadmin()]
         return [AllowAny()]
 
     def get_serializer_class(self):
+        if self.action == 'create':
+            return CicloCapturaSerializer
         return CicloEdicionSerializer if self.action == 'partial_update' else CicloSerializer
+
+    @action(detail=False, methods=['post'])
+    def importar(self, request):
+        """
+        Carga masiva desde CSV con las columnas de la captura (terreno, hibrido_marca, hibrido_nombre,
+        year, condicion, fecha_siembra, fecha_cosecha) más los campos de laboratorio. Todo o nada:
+        si una fila falla no se guarda ninguna. Omite los ciclos que ya existen (mismo terreno,
+        híbrido, año y condición) para que repetir la carga no duplique datos.
+        """
+        archivo = request.FILES.get('archivo')
+        if archivo is None:
+            raise ValidationError({'archivo': 'Adjunta un archivo CSV.'})
+        try:
+            filas = list(csv.DictReader(io.StringIO(archivo.read().decode('utf-8-sig'))))
+        except UnicodeDecodeError:
+            raise ValidationError({'archivo': 'El archivo debe estar en UTF-8.'})
+        if not filas:
+            raise ValidationError({'archivo': 'El archivo no tiene filas.'})
+
+        campos_lab = [f.name for f in ResultadoLaboratorio._meta.fields if f.name not in ('id', 'ciclo')]
+        creados, omitidos, errores = [], 0, []
+        with transaction.atomic():
+            for n, fila in enumerate(filas, start=2):
+                fila = {k.strip(): (v or '').strip() for k, v in fila.items() if k}
+                datos = {k: fila[k] or None for k in ('terreno', 'year', 'condicion', 'fecha_siembra', 'fecha_cosecha') if k in fila}
+                datos['hibrido_nombre'] = fila.get('hibrido_nombre', '')
+                datos['hibrido_marca'] = fila.get('hibrido_marca', '')
+                datos['laboratorio'] = {k: fila[k] for k in campos_lab if fila.get(k)}
+                marca = {'hibrido__marca__iexact': datos['hibrido_marca']} if datos['hibrido_marca'] else {}
+                try:
+                    existe = Ciclo.objects.filter(
+                        terreno_id=datos.get('terreno'), year=datos.get('year'), condicion=datos.get('condicion'),
+                        hibrido__nombre__iexact=datos['hibrido_nombre'], **marca,
+                    ).exists()
+                except (ValueError, TypeError):
+                    existe = False  # valores inválidos: el serializer reporta el error de la fila
+                if existe:
+                    omitidos += 1
+                    continue
+                serializer = CicloCapturaSerializer(data=datos, context={'request': request})
+                if serializer.is_valid():
+                    creados.append(serializer.save().pk)
+                else:
+                    errores.append({'fila': n, 'errores': serializer.errors})
+            if errores:
+                transaction.set_rollback(True)
+                return Response({'creados': 0, 'omitidos': omitidos, 'errores': errores}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'creados': len(creados), 'omitidos': omitidos, 'errores': []}, status=status.HTTP_201_CREATED)
 
     @action(detail=True)
     def cambios(self, request, pk=None):
