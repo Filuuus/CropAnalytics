@@ -2,7 +2,7 @@ from django.shortcuts import render
 
 # Create your views here.
 from django.contrib.auth import get_user_model
-from rest_framework import filters, status, viewsets
+from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
@@ -15,6 +15,8 @@ from .auth_utils import active_jefe_count, is_initial_jefe
 from .permissions import IsJefeOrSadmin
 from .serializers import (
     AdminUserSerializer,
+    CambioRegistroSerializer,
+    CicloEdicionSerializer,
     CicloSerializer,
     GoogleLoginSerializer,
     LoginSerializer,
@@ -176,13 +178,26 @@ class TerrenoViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Terreno.objects.select_related('municipio__estado').all()
     serializer_class = TerrenoSerializer
 
-class CicloViewSet(viewsets.ReadOnlyModelViewSet):
+class CicloViewSet(mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSet):
     """
-    Devuelve los ciclos agrícolas.
+    Devuelve los ciclos agrícolas (público). JEFE y SADMIN corrigen valores con PATCH;
+    cada campo cambiado queda en CambioRegistro (GET /ciclos/{id}/cambios/).
     Optimizado con select_related para cargar híbrido y laboratorio en una sola consulta.
     """
-    permission_classes = [AllowAny]
-    serializer_class = CicloSerializer
+    http_method_names = ['get', 'patch', 'head', 'options']
+
+    def get_permissions(self):
+        if self.action in ('partial_update', 'cambios'):
+            return [IsJefeOrSadmin()]
+        return [AllowAny()]
+
+    def get_serializer_class(self):
+        return CicloEdicionSerializer if self.action == 'partial_update' else CicloSerializer
+
+    @action(detail=True)
+    def cambios(self, request, pk=None):
+        cambios = self.get_object().cambios.select_related('usuario')
+        return Response(CambioRegistroSerializer(cambios, many=True).data)
 
     def get_queryset(self):
         # Cargamos hibrido, laboratorio y datos del terreno (municipio y estado) para máxima velocidad

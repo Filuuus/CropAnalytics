@@ -33,6 +33,7 @@ MAX_VALORES = 3_000_000
 
 DATA_DIR = Path(settings.BASE_DIR) / 'data'
 TAREA_PATH = DATA_DIR / 'appeears_tarea.json'
+PARTES_DIR = DATA_DIR / 'appeears_partes'
 
 
 def construir_tarea(celdas, inicio, fin, nombre, capas):
@@ -88,7 +89,7 @@ class Command(BaseCommand):
         parser.add_argument('--esperar', action='store_true',
                             help='Tras enviar, espera a que AppEEARS termine y descarga')
         parser.add_argument('--descargar', action='store_true',
-                            help='Descarga las tareas guardadas en appeears_tarea.json')
+                            help='Descarga las tareas terminadas de appeears_tarea.json (con --esperar, espera a todas)')
 
     def handle(self, *args, **opts):
         if opts['descargar']:
@@ -96,7 +97,7 @@ class Command(BaseCommand):
                 raise CommandError(f'No hay tareas guardadas en {TAREA_PATH}.')
             guardado = json.loads(TAREA_PATH.read_text(encoding='utf-8'))
             with self._sesion() as headers:
-                self._esperar_y_descargar(guardado['tareas'], guardado['nombre'], headers)
+                self._esperar_y_descargar(guardado['tareas'], guardado['nombre'], headers, opts['esperar'])
             return
 
         celdas = json.loads(CELDAS_PATH.read_text(encoding='utf-8'))
@@ -123,7 +124,7 @@ class Command(BaseCommand):
                 TAREA_PATH.write_text(json.dumps({'nombre': opts['nombre'], 'tareas': ids}), encoding='utf-8')
             self.stdout.write(self.style.SUCCESS(f'{len(ids)} tareas enviadas (guardadas en {TAREA_PATH.name})'))
             if opts['esperar']:
-                self._esperar_y_descargar(ids, opts['nombre'], headers)
+                self._esperar_y_descargar(ids, opts['nombre'], headers, esperar=True)
             else:
                 self.stdout.write('Cuando AppEEARS termine: python manage.py solicitar_appeears --descargar')
 
@@ -148,48 +149,59 @@ class Command(BaseCommand):
             requests.post(f'{API}/logout', headers=headers, timeout=60)
             self.stdout.write('Sesión de AppEEARS cerrada.')
 
-    def _esperar(self, task_id, headers):
-        estado_previo = None
-        while True:
-            estado = requests.get(f'{API}/task/{task_id}', headers=headers, timeout=60).json().get('status')
-            if estado != estado_previo:
-                self.stdout.write(f'[{time.strftime("%H:%M")}] {task_id}: {estado}')
-                estado_previo = estado
-            if estado == 'done':
-                return
+    def _avanzar(self, task_ids, nombre, headers):
+        """Una pasada: descarga las partes de las tareas terminadas (las ya descargadas se omiten)
+        y une un producto en un solo CSV cuando tiene todas sus partes. True si ya no falta nada."""
+        PARTES_DIR.mkdir(exist_ok=True)
+        clave_de = {}
+        for task_id in task_ids:
+            tarea = requests.get(f'{API}/task/{task_id}', headers=headers, timeout=60).json()
+            estado, nombre_tarea = tarea.get('status'), tarea.get('task_name', '')
+            clave_de[task_id] = 'SPL3SMP-E-006' if 'SPL3SMP' in nombre_tarea else 'DAYMET-004'
+            listo = PARTES_DIR / f'{task_id}.ok'
             if estado in ('error', 'deleted', None):
-                raise CommandError(f'La tarea {task_id} terminó con estado {estado!r}; revísala en AppEEARS.')
-            time.sleep(60)
-
-    def _esperar_y_descargar(self, task_ids, nombre, headers):
-        for task_id in task_ids:
-            self._esperar(task_id, headers)
-
-        # Une las partes de cada producto en un solo CSV (encabezado una sola vez)
-        destinos = {}
-        parte = DATA_DIR / '.appeears_parte.csv'
-        for task_id in task_ids:
+                raise CommandError(f'La tarea {nombre_tarea or task_id} terminó con estado {estado!r}; revísala en AppEEARS.')
+            if estado != 'done' or listo.exists():
+                self.stdout.write(f'  {nombre_tarea}: {"descargada" if listo.exists() else estado}')
+                continue
             bundle = requests.get(f'{API}/bundle/{task_id}', headers=headers, timeout=60).json()
             for f in bundle['files']:
-                clave = _clave_producto(Path(f['file_name']).name)
-                if not (clave and f['file_name'].endswith('-results.csv')):
+                if not (_clave_producto(Path(f['file_name']).name) and f['file_name'].endswith('-results.csv')):
                     continue
+                destino = PARTES_DIR / f'{task_id}-{clave_de[task_id]}.csv'
                 with requests.get(f"{API}/bundle/{task_id}/{f['file_id']}", headers=headers,
                                   stream=True, allow_redirects=True, timeout=600) as r:
                     r.raise_for_status()
-                    with open(parte, 'wb') as fh:
+                    with open(destino, 'wb') as fh:
                         for bloque in r.iter_content(chunk_size=1 << 20):
                             fh.write(bloque)
-                destino = DATA_DIR / f'{nombre}-{clave}-results.csv'
-                primera = destino not in destinos
-                destinos[destino] = destinos.get(destino, 0) + 1
-                with open(parte, 'rb') as src, open(destino, 'wb' if primera else 'ab') as dst:
-                    if not primera:
-                        src.readline()  # encabezado repetido
-                    for linea in src:
-                        dst.write(linea)
-                self.stdout.write(f'  {task_id} -> {destino.name}')
-        parte.unlink(missing_ok=True)
-        for destino, partes in destinos.items():
-            self.stdout.write(f'{destino.name}: {partes} partes, {destino.stat().st_size / 1e6:.1f} MB')
-        self.stdout.write(self.style.SUCCESS('Listo.'))
+            listo.touch()
+            self.stdout.write(f'  {nombre_tarea}: descargada ahora')
+
+        completo = True
+        for clave in dict.fromkeys(clave_de.values()):
+            ids = [t for t in task_ids if clave_de[t] == clave]   # en orden de fechas
+            partes = [PARTES_DIR / f'{t}-{clave}.csv' for t in ids]
+            if not all(p.exists() for p in partes):
+                completo = False
+                self.stdout.write(f'{clave}: {sum(p.exists() for p in partes)}/{len(partes)} partes; falta esperar')
+                continue
+            destino = DATA_DIR / f'{nombre}-{clave}-results.csv'
+            with open(destino, 'wb') as dst:
+                for i, parte in enumerate(partes):
+                    with open(parte, 'rb') as src:
+                        if i:
+                            src.readline()  # encabezado repetido
+                        for linea in src:
+                            dst.write(linea)
+            self.stdout.write(f'{destino.name}: {len(partes)} partes unidas, {destino.stat().st_size / 1e6:.1f} MB')
+        return completo
+
+    def _esperar_y_descargar(self, task_ids, nombre, headers, esperar):
+        while not self._avanzar(task_ids, nombre, headers):
+            if not esperar:
+                self.stdout.write('Vuelve a correr --descargar cuando terminen las demás tareas.')
+                return
+            self.stdout.write(f'[{time.strftime("%H:%M")}] revisando de nuevo en 5 minutos...')
+            time.sleep(300)
+        self.stdout.write(self.style.SUCCESS('Listo: todos los productos completos.'))

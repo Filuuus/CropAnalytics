@@ -68,6 +68,10 @@ export const routes: Routes = [
     loadComponent: () => import("./soil-analysis/soil-analysis.component").then(m => m.SoilAnalysisComponent),
   },
   {
+    path: "registro",
+    loadComponent: () => import("./registro/registro.component").then(m => m.RegistroComponent),
+  },
+  {
     path: "about",
     loadComponent: () => import("./about/components/about/About").then(m => m.About),
   },

@@ -3,7 +3,7 @@ from datetime import date
 from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIRequestFactory
 
-from .models import Ciclo, Estado, Hibrido, Municipio, ResultadoLaboratorio, Terreno
+from .models import CambioRegistro, Ciclo, Estado, Hibrido, Municipio, ResultadoLaboratorio, Terreno
 from .utils.location_recommender import cargar_historial_regional, calcular_relevancia_regional
 from .views import OptimizarSemillaView
 from .serializers import CicloSerializer
@@ -272,3 +272,85 @@ class OptimizarSemillaTests(TestCase):
             with self.assertNumQueries(0):
                 respuesta = self.consultar(municipio_id=valor)
             self.assertEqual(respuesta.status_code, 400)
+
+
+class RegistroCiclosTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from .auth_utils import create_user
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Arandas')
+        terreno = Terreno.objects.create(municipio=municipio, latitud_gps=20.7, longitud_gps=-102.3)
+        cls.ciclo = Ciclo.objects.create(hibrido=Hibrido.objects.create(nombre='H1'), terreno=terreno,
+                                         year=2023, condicion='Riego')
+        ResultadoLaboratorio.objects.create(ciclo=cls.ciclo, rms=24, ms=35, pc=8.5, gc=3.2, cen=4, fdn=42)
+        cls.investigador = create_user(name='Ana', email='ana@ejemplo.mx', password='x')
+        cls.jefe = create_user(name='Beto', email='beto@ejemplo.mx', password='x')
+        cls.jefe.role = 'JEFE'
+        cls.jefe.save()
+
+    def patch(self, usuario, datos):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        if usuario:
+            client.force_authenticate(usuario)
+        return client.patch(f'/api/ciclos/{self.ciclo.pk}/', datos, format='json'), client
+
+    def test_solo_jefe_o_sadmin_corrige(self):
+        self.assertEqual(self.patch(None, {'year': 2024})[0].status_code, 401)
+        self.assertEqual(self.patch(self.investigador, {'year': 2024})[0].status_code, 403)
+        self.assertEqual(CambioRegistro.objects.count(), 0)
+
+    def test_correccion_registra_solo_campos_cambiados(self):
+        resp, client = self.patch(self.jefe, {'year': 2024, 'condicion': 'Riego', 'laboratorio': {'ms': 36, 'pc': 8.5}})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data['year'], 2024)
+        self.assertEqual(resp.data['laboratorio_info']['ms'], 36)
+        self.assertIsNotNone(resp.data['leche_ha'])
+        cambios = client.get(f'/api/ciclos/{self.ciclo.pk}/cambios/').data
+        self.assertEqual(sorted((c['campo'], c['valor_anterior'], c['valor_nuevo']) for c in cambios),
+                         [('laboratorio.ms', '35.0', '36.0'), ('year', '2023', '2024')])
+        self.assertEqual(cambios[0]['usuario'], 'beto@ejemplo.mx')
+
+    def test_valor_invalido_no_cambia_nada(self):
+        resp, _ = self.patch(self.jefe, {'year': 2025, 'laboratorio': {'ms': 'abc'}})
+        self.assertEqual(resp.status_code, 400)
+        self.ciclo.refresh_from_db()
+        self.assertEqual(self.ciclo.year, 2023)
+        self.assertEqual(CambioRegistro.objects.count(), 0)
+
+
+class DescargaAppeearsTests(SimpleTestCase):
+    def test_une_un_producto_solo_cuando_tiene_todas_sus_partes(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from django.core.management.base import OutputWrapper
+        from .management.commands import solicitar_appeears as m
+
+        estados = {'t1': 'done', 't2': 'processing'}
+        partes = {'t1': b'ID,Date,v\nA,2015-04-01,1\n', 't2': b'ID,Date,v\nA,2021-11-06,2\n'}
+
+        def get(url, **kw):
+            r = mock.MagicMock(status_code=200)
+            if '/task/' in url:
+                tid = url.rsplit('/', 1)[1]
+                r.json.return_value = {'status': estados[tid], 'task_name': f'X-SPL3SMP_E-{tid}'}
+            elif url.endswith(('/t1', '/t2')):
+                r.json.return_value = {'files': [{'file_id': 'f', 'file_name': 'X-SPL3SMP-E-006-results.csv'}]}
+            else:
+                tid = url.split('/bundle/')[1].split('/')[0]
+                r.__enter__.return_value = r
+                r.iter_content.return_value = [partes[tid]]
+            return r
+
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(m, 'DATA_DIR', Path(d)), mock.patch.object(m, 'PARTES_DIR', Path(d) / 'partes'), \
+                mock.patch.object(m.requests, 'get', side_effect=get):
+            cmd = m.Command(); cmd.stdout = OutputWrapper(open(os.devnull, 'w'))
+            self.assertFalse(cmd._avanzar(['t1', 't2'], 'X', {}))          # t2 sin terminar: no se une
+            self.assertFalse((Path(d) / 'X-SPL3SMP-E-006-results.csv').exists())
+            estados['t2'] = 'done'
+            self.assertTrue(cmd._avanzar(['t1', 't2'], 'X', {}))           # t1 no se vuelve a descargar
+            unido = (Path(d) / 'X-SPL3SMP-E-006-results.csv').read_text()
+            self.assertEqual(unido, 'ID,Date,v\nA,2015-04-01,1\nA,2021-11-06,2\n')
