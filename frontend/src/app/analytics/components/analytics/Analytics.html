@@ -358,12 +358,16 @@
 
                           <div class="flex-1 flex justify-end items-center gap-4 mr-4">
                             <!-- Premium Milk2024 Projections Inline Summary (Always Visible) -->
+                            @if (calcularHibridoLecheHa(hyb); as lecheHa) {
                             <span class="hidden md:inline-flex items-center gap-1.5 text-xs font-black text-slate-800 dark:text-gray-100 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 shadow-xs">
-                              <span>{{ calcularHibridoLecheHa(hyb) | number:'1.0-0' }} kg/ha</span>
+                              <span>{{ lecheHa | number:'1.0-0' }} kg/ha</span>
                             </span>
                             <span class="hidden md:inline-flex items-center gap-1.5 text-xs font-black text-emerald-655 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/20 px-2.5 py-0.5 rounded-full border border-emerald-100 dark:border-emerald-900/30 shadow-xs">
-                              <span>${{ (calcularHibridoLecheHa(hyb) * precioLeche()) | number:'1.0-0' }} MXN/ha</span>
+                              <span>${{ (lecheHa * precioLeche()) | number:'1.0-0' }} MXN/ha</span>
                             </span>
+                            } @else {
+                            <span class="hidden md:inline-flex items-center text-xs font-medium text-slate-500 dark:text-slate-400 px-2.5 py-0.5">Sin análisis de laboratorio</span>
+                            }
                           </div>
 
                           <div class="flex items-center gap-3">
@@ -420,7 +424,7 @@
                                       }
                                       <!-- Wisconsin Milk2024 calculation result -->
                                       <span class="bg-blue-50 dark:bg-blue-950/20 text-blue-650 dark:text-blue-450 border border-blue-100/50 dark:border-blue-900/30 px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-xs">
-                                        Leche/ha: <strong class="text-blue-755 dark:text-blue-300">{{ calcularLecheHa(c) | number:'1.0-0' }} kg</strong>
+                                        Leche/ha: <strong class="text-blue-755 dark:text-blue-300">{{ calcularLecheHa(c) === null ? 'Sin análisis' : (calcularLecheHa(c) | number:'1.0-0') + ' kg' }}</strong>
                                       </span>
                                     </div>
                                   }

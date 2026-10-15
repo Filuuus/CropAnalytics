@@ -106,8 +106,9 @@ export class Analytics implements OnInit {
   }
 
   // MILK2024 se calcula solo en el backend (api/utils/milk_calculator.py)
-  calcularLecheHa(ciclo: any): number {
-    return ciclo.leche_ha ?? 0;
+  // null cuando el ciclo no tiene composición del forraje (proteína, ceniza y FDN)
+  calcularLecheHa(ciclo: any): number | null {
+    return ciclo.leche_ha ?? null;
   }
 
   // Computed Properties
@@ -474,10 +475,10 @@ export class Analytics implements OnInit {
     return h.ciclos.every((c: any) => this.selectedCiclosIds().has(c.id));
   }
 
-  calcularHibridoLecheHa(hibrido: any): number {
-    if (!hibrido || !hibrido.ciclos || hibrido.ciclos.length === 0) return 0;
-    const sum = hibrido.ciclos.reduce((acc: number, c: any) => acc + this.calcularLecheHa(c), 0);
-    return sum / hibrido.ciclos.length;
+  // Promedio solo de los ciclos con análisis; null si ninguno lo tiene
+  calcularHibridoLecheHa(hibrido: any): number | null {
+    const valores: number[] = (hibrido?.ciclos ?? []).map((c: any) => this.calcularLecheHa(c)).filter((v: number | null) => v !== null);
+    return valores.length ? valores.reduce((a, b) => a + b, 0) / valores.length : null;
   }
 
   toggleRowSelection(id: number) {
