@@ -598,7 +598,59 @@ class MapaEstadisticasView(APIView):
 # =============================================================================
 # SOIL MOISTURE ML PIPELINE  (SMAP + Daymet → LSTM → Recommendation)
 # =============================================================================
+from .ml.celdas import RADIO_COMPLETO_KM, RADIO_MAX_KM, centro, fila_col, id_celda
 from .ml.plot_registry import JALISCO_PLOTS
+from .models import PanoramaCelda
+from .utils.geospatial_estimator import calcular_distancia_haversine
+
+
+class PanoramaView(APIView):
+    """
+    GET /api/panorama/?lat=20.87&lon=-102.71
+    Panorama de humedad de la celda SMAP de 9 km que contiene el punto, con el
+    alcance según la distancia del punto al ensayo de campo más cercano:
+    completo (≤ 25 km), extrapolado (≤ 40 km) o fuera (> 40 km, sin panorama).
+    503 si la celda aún no tiene panorama calculado (calcular_panorama).
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        try:
+            lat = float(request.query_params['lat'])
+            lon = float(request.query_params['lon'])
+        except (KeyError, TypeError, ValueError):
+            return Response({'detail': "Se requieren 'lat' y 'lon' numéricos."}, status=status.HTTP_400_BAD_REQUEST)
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return Response({'detail': 'Coordenadas fuera de rango.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        ensayos = Terreno.objects.exclude(latitud_gps=0).exclude(longitud_gps=0).values_list(
+            'latitud_gps', 'longitud_gps')
+        km = min((calcular_distancia_haversine(lat, lon, t_lat, t_lon) for t_lat, t_lon in ensayos),
+                 default=float('inf'))
+        alcance = 'completo' if km <= RADIO_COMPLETO_KM else 'extrapolado' if km <= RADIO_MAX_KM else 'fuera'
+        base = {'ubicacion': {'lat': lat, 'lon': lon},
+                'km_ensayo': round(km, 1) if km != float('inf') else None, 'alcance': alcance}
+        if alcance == 'fuera':
+            return Response({**base, 'detail': f'Ubicación a más de {RADIO_MAX_KM} km de un ensayo de campo; '
+                                               'no hay datos para estimar el panorama.'})
+
+        fila, col = fila_col(lat, lon)
+        c_lat, c_lon = centro(fila, col)
+        celda = {'id': id_celda(fila, col), 'lat': round(c_lat, 6), 'lon': round(c_lon, 6)}
+        panorama = PanoramaCelda.objects.filter(celda_id=celda['id']).first()
+        if panorama is None:
+            return Response({**base, 'celda': celda,
+                             'detail': 'El panorama de humedad de esta celda aún no se ha calculado.'},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({
+            **base,
+            'celda': celda,
+            'periodo': [panorama.anio_inicio, panorama.anio_fin],
+            'modelo': panorama.modelo,
+            'calculado_en': panorama.calculado_en,
+            'indice': 'Índice relativo 0-100 respecto al historial de la propia celda; no es humedad en m³/m³.',
+            **panorama.resumen,
+        })
 
 
 class PlotListView(APIView):

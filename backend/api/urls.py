@@ -14,6 +14,7 @@ from .views import (
     EstadoListView,
     MunicipioListView,
     MapaEstadisticasView,
+    PanoramaView,
     PlotListView,
     RecomendacionHumedadView,
 )
@@ -36,6 +37,7 @@ urlpatterns = [
     path('municipios/', MunicipioListView.as_view(), name='municipios-list'),
     path('mapa-estadisticas/', MapaEstadisticasView.as_view(), name='mapa-estadisticas'),
     # Soil Moisture ML Pipeline
+    path('panorama/', PanoramaView.as_view(), name='panorama'),
     path('soil-moisture/plots/', PlotListView.as_view(), name='soil-moisture-plots'),
     # Soil-moisture-aware hybrid recommendation
     path('recomendacion-humedad/', RecomendacionHumedadView.as_view(), name='recomendacion-humedad'),
