@@ -98,6 +98,7 @@ locofy.config.json
 # Datos locales / NASA CSVs y estado de solicitudes a AppEEARS
 backend/data/*.csv
 backend/data/*.json
+backend/data/appeears_partes/
 *.csv
 
 # Entorno virtual legacy
