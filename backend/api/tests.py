@@ -319,6 +319,36 @@ class RegistroCiclosTests(TestCase):
         self.assertEqual(CambioRegistro.objects.count(), 0)
 
 
+class DaymetOrnlTests(SimpleTestCase):
+    def test_bisiesto_omite_31_de_diciembre(self):
+        from .management.commands.solicitar_appeears import filas_ornl
+        datos = {'data': {'year': [2016.0, 2016.0, 2016.0], 'yday': [60.0, 365.0, 1.0],
+                          'prcp (mm/day)': [1.5, 0.0, 2.0], 'tmax (deg c)': [25.0, 20.0, 21.0],
+                          'tmin (deg c)': [8.0, 2.0, 3.0]}}
+        filas = list(filas_ornl({'id': 'M09_1_2', 'lat': 21.0, 'lon': -102.0}, datos))
+        self.assertEqual([f[4] for f in filas], ['2016-02-29', '2016-12-30', '2016-01-01'])
+
+    def test_parte_ornl_se_une_y_se_lee_como_appeears(self):
+        import csv
+        import tempfile
+        from pathlib import Path
+        from .management.commands.solicitar_appeears import ENCABEZADO_DAYMET, filas_ornl, unir_partes
+        from .ml.ml_engine import _read_daymet_all
+        datos = {'data': {'year': [2024.0], 'yday': [18.0], 'prcp (mm/day)': [3.2],
+                          'tmax (deg c)': [24.1], 'tmin (deg c)': [6.5]}}
+        with tempfile.TemporaryDirectory() as d:
+            ornl, appeears, unido = Path(d) / 'p1.csv', Path(d) / 'p2.csv', Path(d) / 'unido.csv'
+            with open(ornl, 'w', newline='') as fh:
+                w = csv.writer(fh); w.writerow(ENCABEZADO_DAYMET)
+                w.writerows(filas_ornl({'id': 'M09_1_2', 'lat': 21.0, 'lon': -102.0}, datos))
+            appeears.write_text(','.join(ENCABEZADO_DAYMET) + '\n'
+                                'altos,M09_1_2,21.0,-102.0,2024-01-19,na,7212.0,4311.0,0.0,24.85,6.77\n')
+            unir_partes([ornl, appeears], unido)
+            dias = _read_daymet_all(str(unido))['M09_1_2']
+        self.assertEqual(dias['2024-01-18'], {'Precipitation': 3.2, 'T_Max': 24.1, 'T_Min': 6.5})
+        self.assertEqual(dias['2024-01-19']['T_Max'], 24.85)
+
+
 class DescargaAppeearsTests(SimpleTestCase):
     def test_une_un_producto_solo_cuando_tiene_todas_sus_partes(self):
         import os
