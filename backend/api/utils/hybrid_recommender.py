@@ -17,32 +17,21 @@ Flow
    e. Score the hybrid (MILK performance × SM compatibility).
 7. Return ranked list with MILK2024 metrics, SM context, and recommendation text.
 
-Soil-moisture × yield adjustment
----------------------------------
-The SM compatibility factor adjusts the historical average yield to reflect
-what the estimated moisture conditions of the user's plot would yield,
-using a simplified FAO-56 water-productivity relationship:
-
-  adjusted_yield = historical_yield × (1 - Ky × (1 - ETa/ETc))
-
-Where:
-  Ky  = yield response factor for maize (≈ 1.25, FAO Irrigation Paper 33)
-  ETa/ETc ≈ growing_mean_sm / field_capacity_sm  (proxy, bounded [0,1])
-  field_capacity_sm = SM_HUMEDO (ml_engine)
-
-This is a first-order approximation; it doesn't replace a full water-balance
-model, but gives a physically grounded adjustment visible to the user.
+Yields
+------
+Historical yields come straight from the field trials. They are not scaled by
+estimated soil moisture: the trials already reflect each site's rainfall, and
+the LSTM tracks moisture timing but not its absolute level (held-out TxSON
+evaluation, 2026-10). Moisture context only drives warnings and score weights.
 """
 from __future__ import annotations
 
-import math
 import os
 from typing import Optional
 
 from django.conf import settings
 from django.db.models import Avg, Count, StdDev
 
-from ..ml.ml_engine import SM_HUMEDO
 from ..ml.plot_registry import JALISCO_PLOTS
 from ..ml.soil_moisture_forecast import get_annual_profile, summarise_profile
 from ..utils.milk_calculator import calcular_metricas_milk2024, calcular_valor_ensilaje, datos_milk2024
@@ -51,7 +40,6 @@ from ..utils.geospatial_estimator import calcular_distancia_haversine
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
-_KY_MAIZE          = 1.25    # FAO-56 yield response factor, grain maize
 _YIELD_FALLBACK    = 18.0    # ton DM/ha — used when no DB records exist
 
 # Scoring weights — sum to 1.0
@@ -81,19 +69,6 @@ def snap_to_plot(lat: float, lon: float) -> tuple[dict, float]:
             best_dist = d
             best = p
     return best, round(best_dist, 2)
-
-
-# ---------------------------------------------------------------------------
-# FAO-56 yield adjustment
-# ---------------------------------------------------------------------------
-def _sm_yield_factor(growing_mean_sm: float) -> float:
-    """
-    Return a multiplier [0.30, 1.05] that adjusts historical yield for the
-    estimated soil moisture conditions of the user's plot.
-    """
-    eta_etc = min(1.0, growing_mean_sm / SM_HUMEDO)
-    factor = 1.0 - _KY_MAIZE * (1.0 - eta_etc)
-    return round(max(0.30, min(1.05, factor)), 4)
 
 
 # ---------------------------------------------------------------------------
@@ -133,7 +108,7 @@ def recomendar_hibridos(
       nota_proyeccion  : str | None,
     }
     """
-    from ..models import Ciclo, Hibrido, ResultadoLaboratorio
+    from ..models import Ciclo
 
     # 1. Snap to nearest plot
     plot, dist_km = snap_to_plot(lat, lon)
@@ -168,8 +143,6 @@ def recomendar_hibridos(
 
     # 4. Query hybrids matching the irrigation condition
     condicion = "Riego" if has_irrigation else "Temporal"
-    # Con riego el agua no la limita la humedad de temporal estimada por SMAP.
-    sm_factor = 1.0 if has_irrigation else _sm_yield_factor(sm_summary["growing_mean_sm"])
 
     ciclos_qs = (
         Ciclo.objects
@@ -214,8 +187,7 @@ def recomendar_hibridos(
 
     for item in ciclos_qs:
         hist_yield  = float(item["avg_yield_dm"] or _YIELD_FALLBACK)
-        adj_yield   = round(hist_yield * sm_factor, 2)
-        total_yield = round(adj_yield * extension_ha, 2)
+        total_yield = round(hist_yield * extension_ha, 2)
 
         # Yield consistency: CV = std/mean; 1-CV bounded [0,1].
         # With n=1 there is no std → assume a typical CV of 0.20 (consistency 0.8) so
@@ -227,7 +199,7 @@ def recomendar_hibridos(
 
         brom = datos_milk2024(
             item["avg_ms"], item["avg_pc"], item["avg_gc"],
-            item["avg_cen"], item["avg_fdn"], item["avg_cnf"], adj_yield,
+            item["avg_cen"], item["avg_fdn"], item["avg_cnf"], hist_yield,
         )
 
         milk = calcular_metricas_milk2024(brom)
@@ -242,8 +214,6 @@ def recomendar_hibridos(
             "n_ciclos_historicos": item["n_ciclos"],
             "rendimiento": {
                 "historico_dm_ha":   round(hist_yield, 2),
-                "ajustado_sm_dm_ha": adj_yield,
-                "factor_ajuste_sm":  sm_factor,
                 "total_dm_plot":     total_yield,
                 "avg_dff":           round(float(item["avg_dff"] or 65.0), 1),
             },
@@ -258,7 +228,7 @@ def recomendar_hibridos(
             "analisis_economico": econ,
             # raw signals for normalisation pass
             "_leche_ton":   milk["leche_ton"],   # nutritional quality, yield-independent
-            "_adj_yield":   adj_yield,           # SM-adjusted productivity
+            "_rendimiento": hist_yield,          # historical productivity
             "_ndf":         brom["ndf"],         # lower = more digestible / starch-rich
             "_consistency": consistency,         # yield stability
         })
@@ -294,7 +264,7 @@ def _puntuar(candidates: list[dict], suitability: float, has_irrigation: bool) -
     weights for the moisture band and return the ranking sorted best-first.
     """
     lt_norms   = _minmax([c["_leche_ton"]   for c in candidates])
-    y_norms    = _minmax([c["_adj_yield"]   for c in candidates])
+    y_norms    = _minmax([c["_rendimiento"]   for c in candidates])
     ndf_norms  = _minmax([-c["_ndf"]        for c in candidates])   # inverted: lower NDF → higher score
     con_norms  = _minmax([c["_consistency"] for c in candidates])
 
@@ -332,7 +302,7 @@ def _puntuar(candidates: list[dict], suitability: float, has_irrigation: bool) -
         entry["score"] = score
         entry["score_breakdown"] = {
             "calidad_nutricional": round(lt_n * 10000 * w_quality, 1),
-            "productividad_sm":    round(y_n  * 10000 * w_yield,   1),
+            "productividad":       round(y_n  * 10000 * w_yield,   1),
             "digestibilidad_ndf":  round(ndf_n * 10000 * w_ndf,    1),
             "consistencia":        round(con_n  * 10000 * w_consistency, 1),
         }

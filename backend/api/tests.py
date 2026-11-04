@@ -78,7 +78,7 @@ class EconomiaEnsilajeTests(SimpleTestCase):
 class PuntuacionHibridosTests(SimpleTestCase):
     @staticmethod
     def candidato(nombre, leche_ton, rendimiento):
-        return {'hibrido': {'nombre': nombre}, '_leche_ton': leche_ton, '_adj_yield': rendimiento,
+        return {'hibrido': {'nombre': nombre}, '_leche_ton': leche_ton, '_rendimiento': rendimiento,
                 '_ndf': 45.0, '_consistency': 0.8}
 
     def orden(self, suitability, riego):
@@ -384,3 +384,49 @@ class DescargaAppeearsTests(SimpleTestCase):
             self.assertTrue(cmd._avanzar(['t1', 't2'], 'X', {}))           # t1 no se vuelve a descargar
             unido = (Path(d) / 'X-SPL3SMP-E-006-results.csv').read_text()
             self.assertEqual(unido, 'ID,Date,v\nA,2015-04-01,1\nA,2021-11-06,2\n')
+
+
+class PanoramaApiTests(TestCase):
+    """Ensayo en (21.0, -102.5); 0.01° de latitud ≈ 1.11 km."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from .ml.celdas import fila_col, id_celda
+        from .models import PanoramaCelda
+        estado = Estado.objects.create(nombre='Jalisco')
+        municipio = Municipio.objects.create(estado=estado, nombre='San Miguel el Alto')
+        Terreno.objects.create(municipio=municipio, latitud_gps=21.0, longitud_gps=-102.5, altitud=1900)
+        Terreno.objects.create(municipio=municipio, latitud_gps=0, longitud_gps=0)  # sin coordenadas: se ignora
+        cls.celda_cercana = id_celda(*fila_col(21.09, -102.5))
+        PanoramaCelda.objects.create(celda_id=cls.celda_cercana, anio_inicio=2015, anio_fin=2025, modelo='lstm_frozen',
+                                     resumen={'bandas': {'p50': [50.0] * 366}, 'inicio_lluvias': {'mediana': '06-24'},
+                                              'sequia_floracion': {'probabilidad': 0.18}})
+
+    def get(self, **params):
+        from rest_framework.test import APIClient
+        return APIClient().get('/api/panorama/', params)
+
+    def test_completo_con_panorama(self):
+        r = self.get(lat=21.09, lon=-102.5)  # ~10 km
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['alcance'], 'completo')
+        self.assertAlmostEqual(r.data['km_ensayo'], 10.0, delta=0.2)
+        self.assertEqual(r.data['celda']['id'], self.celda_cercana)
+        self.assertEqual(r.data['inicio_lluvias']['mediana'], '06-24')
+        self.assertEqual(r.data['periodo'], [2015, 2025])
+
+    def test_extrapolado_sin_panorama_calculado(self):
+        r = self.get(lat=21.30, lon=-102.5)  # ~33 km, otra celda sin panorama
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(r.data['alcance'], 'extrapolado')
+
+    def test_fuera_del_area(self):
+        r = self.get(lat=22.0, lon=-102.5)  # ~111 km
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['alcance'], 'fuera')
+        self.assertNotIn('celda', r.data)
+
+    def test_coordenadas_invalidas(self):
+        self.assertEqual(self.get(lat='abc', lon=-102.5).status_code, 400)
+        self.assertEqual(self.get(lon=-102.5).status_code, 400)
+        self.assertEqual(self.get(lat=95, lon=-102.5).status_code, 400)

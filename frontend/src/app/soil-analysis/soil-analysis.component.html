@@ -243,12 +243,12 @@
                   <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ h.hibrido.marca }} – {{ h.hibrido.nombre }}</p>
                   <p class="text-[10px] text-slate-500 dark:text-slate-400">
                     Leche: <strong class="text-blue-600 dark:text-blue-400">{{ h.milk2024.leche_ha | number:'1.0-0' }} kg/ha</strong> ·
-                    Rend. aj.: {{ h.rendimiento.ajustado_sm_dm_ha | number:'1.1-2' }} t MS/ha
+                    Rend.: {{ h.rendimiento.historico_dm_ha | number:'1.1-2' }} t MS/ha
                   </p>
                   <!-- Mini score bar -->
                   <div class="mt-1.5 flex gap-0.5 h-1.5 rounded-full overflow-hidden w-full" *ngIf="h.score_breakdown">
                     <div class="bg-purple-400" [style.flex]="h.score_breakdown.calidad_nutricional" title="Calidad nutricional"></div>
-                    <div class="bg-blue-400"   [style.flex]="h.score_breakdown.productividad_sm"   title="Productividad SM"></div>
+                    <div class="bg-blue-400"   [style.flex]="h.score_breakdown.productividad"   title="Productividad"></div>
                     <div class="bg-emerald-400" [style.flex]="h.score_breakdown.digestibilidad_ndf" title="Digestibilidad NDF"></div>
                     <div class="bg-amber-400"  [style.flex]="h.score_breakdown.consistencia"       title="Consistencia"></div>
                   </div>
@@ -334,23 +334,11 @@
             <h4 class="text-base font-black text-slate-900 dark:text-white leading-tight">{{ h.hibrido.marca }} – {{ h.hibrido.nombre }}</h4>
             <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{{ h.n_ciclos_historicos }} ciclos históricos</p>
 
-            <!-- Yield adjustment band -->
+            <!-- Yield band -->
             <div class="mt-4 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl space-y-2">
               <div class="flex justify-between items-center text-xs">
                 <span class="text-slate-500">Rendimiento histórico</span>
                 <strong class="text-slate-700 dark:text-slate-300">{{ h.rendimiento.historico_dm_ha | number:'1.1-2' }} t MS/ha</strong>
-              </div>
-              <div class="flex justify-between items-center text-xs">
-                <span class="text-slate-500">Factor ajuste SM (FAO-56)</span>
-                <strong [class.text-rose-600]="h.rendimiento.factor_ajuste_sm < 0.7"
-                        [class.text-amber-600]="h.rendimiento.factor_ajuste_sm >= 0.7 && h.rendimiento.factor_ajuste_sm < 0.9"
-                        [class.text-emerald-600]="h.rendimiento.factor_ajuste_sm >= 0.9">
-                  × {{ h.rendimiento.factor_ajuste_sm | number:'1.2-2' }}
-                </strong>
-              </div>
-              <div class="flex justify-between items-center text-xs pt-1.5 border-t border-slate-200/50 dark:border-slate-700/50">
-                <span class="text-slate-500">Rendimiento ajustado</span>
-                <strong class="text-blue-600 dark:text-blue-400">{{ h.rendimiento.ajustado_sm_dm_ha | number:'1.1-2' }} t MS/ha</strong>
               </div>
               <div class="flex justify-between items-center text-xs">
                 <span class="text-slate-500">Total parcela ({{ extensionHa }} ha)</span>
@@ -405,9 +393,9 @@
                 <span class="w-2.5 h-2.5 rounded-full bg-blue-400 flex-shrink-0"></span>
                 <span class="text-[10px] text-slate-600 dark:text-slate-400 flex-shrink-0 w-36">Productividad (SM aj.)</span>
                 <div class="flex-grow bg-slate-100 dark:bg-slate-800 rounded-full h-1.5">
-                  <div class="bg-blue-400 h-1.5 rounded-full" [style.width.%]="(h.score_breakdown.productividad_sm / h.score * 100)"></div>
+                  <div class="bg-blue-400 h-1.5 rounded-full" [style.width.%]="(h.score_breakdown.productividad / h.score * 100)"></div>
                 </div>
-                <span class="text-[10px] font-bold text-slate-700 dark:text-slate-300 w-10 text-right">{{ h.score_breakdown.productividad_sm | number:'1.0-0' }}</span>
+                <span class="text-[10px] font-bold text-slate-700 dark:text-slate-300 w-10 text-right">{{ h.score_breakdown.productividad | number:'1.0-0' }}</span>
               </div>
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 flex-shrink-0"></span>

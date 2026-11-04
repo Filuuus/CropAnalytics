@@ -19,10 +19,6 @@ export class ApiService {
         return this.http.get(`${this.baseUrl}/ciclos/`);
     }
 
-    calcularProductor(datos: any): Observable<any> {
-        return this.http.post(`${this.baseUrl}/calcular-productor/`, datos);
-    }
-
     optimizarSemilla(datos: any): Observable<any> {
         return this.http.post(`${this.baseUrl}/optimizar-semilla/`, datos);
     }
