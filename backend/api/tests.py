@@ -51,6 +51,13 @@ class Milk2024Tests(SimpleTestCase):
         self.assertEqual(datos_milk2024(40, 7, 2, 5, 45, None, 20)['starch'], 30.0)
 
 
+class AlmidonMedidoTests(SimpleTestCase):
+    def test_usa_el_almidon_medido_y_si_no_lo_estima(self):
+        from .utils.milk_calculator import datos_milk2024
+        self.assertEqual(datos_milk2024(56.1, 6.72, 2.57, 4.04, 40.5, 46.2, 22.9, alm=27.7)['starch'], 27.7)
+        self.assertEqual(datos_milk2024(56.1, 6.72, 2.57, 4.04, 40.5, 25.0, 22.9)['starch'], 25.0)  # min(30, CNF)
+
+
 class ValidacionPreciosTests(SimpleTestCase):
     def test_precio_no_numerico_da_400(self):
         from rest_framework.test import APIRequestFactory

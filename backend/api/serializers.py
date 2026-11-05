@@ -186,7 +186,7 @@ class CicloSerializer(serializers.ModelSerializer):
         lab = getattr(obj, 'laboratorio', None)
         if lab is None or None in (lab.rms, lab.pc, lab.cen, lab.fdn):
             return None
-        datos = datos_milk2024(lab.ms, lab.pc, lab.gc, lab.cen, lab.fdn, lab.cnf, lab.rms)
+        datos = datos_milk2024(lab.ms, lab.pc, lab.gc, lab.cen, lab.fdn, lab.cnf, lab.rms, lab.alm)
         return calcular_metricas_milk2024(datos)['leche_ha']
 
 

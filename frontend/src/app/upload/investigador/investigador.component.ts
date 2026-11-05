@@ -34,6 +34,7 @@ export const CAMPOS_LAB = [
   { key: 'cen', label: 'Cenizas (%)' },
   { key: 'fdn', label: 'FDN (%)' },
   { key: 'cnf', label: 'CNF (%)' },
+  { key: 'alm', label: 'Almidón (%)' },
 ] as const;
 
 @Component({

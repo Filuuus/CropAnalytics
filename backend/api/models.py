@@ -121,6 +121,13 @@ class ResultadoLaboratorio(models.Model):
     fdn = models.FloatField(null=True, blank=True)
     cnf = models.FloatField(null=True, blank=True)
     rms = models.FloatField(null=True, blank=True)
+    # Almidón, digestibilidad ruminal in situ, energía y sanidad del tallo (reporte EHMF 2025)
+    alm = models.FloatField(null=True, blank=True, help_text='Almidón, % MS')
+    dalm7 = models.FloatField(null=True, blank=True, help_text='Digestibilidad in situ del almidón a 7 h, %')
+    dms48 = models.FloatField(null=True, blank=True, help_text='Digestibilidad in situ de la MS a 48 h, %')
+    dfdn48 = models.FloatField(null=True, blank=True, help_text='Digestibilidad in situ de la FDN a 48 h, %')
+    enl = models.FloatField(null=True, blank=True, help_text='Energía neta de lactancia, Mcal/kg MS')
+    st = models.FloatField(null=True, blank=True, help_text='Sanidad del tallo, 0 (sano) a 3')
 
     def __str__(self):
         return f"Lab: {self.ciclo}"
