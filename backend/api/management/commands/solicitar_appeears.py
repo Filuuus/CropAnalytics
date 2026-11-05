@@ -1,9 +1,10 @@
+import csv
 import getpass
 import json
 import os
 import time
 from contextlib import contextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import requests
@@ -13,6 +14,8 @@ from django.core.management.base import BaseCommand, CommandError
 from api.ml.celdas import CELDAS_PATH
 
 API = 'https://appeears.earthdatacloud.nasa.gov/api'
+# Mismo Daymet V4 R1 que DAYMET.004 de AppEEARS, servido punto por punto por ORNL (sin cola ni cuenta).
+ORNL_API = 'https://daymet.ornl.gov/single-pixel/api/data'
 
 # SMAP L3 enhanced (misma versión con la que se entrenó el LSTM) y Daymet.
 # El pase PM llena días sin dato AM; las banderas permiten filtrar por calidad.
@@ -67,6 +70,33 @@ def dividir_tareas(celdas, inicio, fin, nombre):
     return tareas
 
 
+# Encabezado del CSV de Daymet de AppEEARS; las partes de ORNL lo repiten para poder unirse.
+ENCABEZADO_DAYMET = ['Category', 'ID', 'Latitude', 'Longitude', 'Date', 'DAYMET_Region',
+                     'DAYMET_004_Line_Y_1000', 'DAYMET_004_Sample_X_1000',
+                     'DAYMET_004_prcp', 'DAYMET_004_tmax', 'DAYMET_004_tmin']
+
+
+def filas_ornl(celda, datos):
+    """Filas en formato AppEEARS a partir del JSON de ORNL. Daymet usa años de 365 días
+    (en bisiestos omite el 31 de diciembre), así que yday se cuenta desde el 1 de enero."""
+    d = datos['data']
+    for anio, yday, prcp, tmax, tmin in zip(d['year'], d['yday'], d['prcp (mm/day)'],
+                                            d['tmax (deg c)'], d['tmin (deg c)']):
+        fecha = date(int(anio), 1, 1) + timedelta(days=int(yday) - 1)
+        yield ['altos', celda['id'], celda['lat'], celda['lon'], fecha.isoformat(), 'na', '', '', prcp, tmax, tmin]
+
+
+def unir_partes(partes, destino):
+    """Une los CSV de las partes en uno solo, conservando un único encabezado."""
+    with open(destino, 'wb') as dst:
+        for i, parte in enumerate(partes):
+            with open(parte, 'rb') as src:
+                if i:
+                    src.readline()  # encabezado repetido
+                for linea in src:
+                    dst.write(linea)
+
+
 def _clave_producto(nombre_archivo):
     """Parte del nombre de AppEEARS que identifica el producto en el CSV de resultados."""
     for clave in ('SPL3SMP-E-006', 'DAYMET-004'):
@@ -90,8 +120,13 @@ class Command(BaseCommand):
                             help='Tras enviar, espera a que AppEEARS termine y descarga')
         parser.add_argument('--descargar', action='store_true',
                             help='Descarga las tareas terminadas de appeears_tarea.json (con --esperar, espera a todas)')
+        parser.add_argument('--daymet-ornl', action='store_true',
+                            help='Descarga de ORNL las partes de Daymet que AppEEARS no ha entregado y une el CSV')
 
     def handle(self, *args, **opts):
+        if opts['daymet_ornl']:
+            self._daymet_ornl(opts)
+            return
         if opts['descargar']:
             if not TAREA_PATH.exists():
                 raise CommandError(f'No hay tareas guardadas en {TAREA_PATH}.')
@@ -127,6 +162,60 @@ class Command(BaseCommand):
                 self._esperar_y_descargar(ids, opts['nombre'], headers, esperar=True)
             else:
                 self.stdout.write('Cuando AppEEARS termine: python manage.py solicitar_appeears --descargar')
+
+    def _daymet_ornl(self, opts):
+        """Reemplaza con ORNL las tareas de Daymet sin descargar. Las tareas guardadas siguen el
+        orden de dividir_tareas con los mismos --inicio, --fin y --nombre con que se enviaron."""
+        if not TAREA_PATH.exists():
+            raise CommandError(f'No hay tareas guardadas en {TAREA_PATH}.')
+        guardado = json.loads(TAREA_PATH.read_text(encoding='utf-8'))
+        celdas = json.loads(CELDAS_PATH.read_text(encoding='utf-8'))
+        tareas = dividir_tareas(celdas, date.fromisoformat(opts['inicio']),
+                                date.fromisoformat(opts['fin']), guardado['nombre'])
+        if len(tareas) != len(guardado['tareas']):
+            raise CommandError('Las tareas guardadas no coinciden con --inicio/--fin; usa los mismos valores del envío.')
+
+        PARTES_DIR.mkdir(exist_ok=True)
+        partes = []
+        for task_id, tarea in zip(guardado['tareas'], tareas):
+            if 'DAYMET' not in tarea['task_name']:
+                continue
+            parte = PARTES_DIR / f'{task_id}-DAYMET-004.csv'
+            partes.append(parte)
+            if parte.exists():
+                self.stdout.write(f"  {tarea['task_name']}: ya descargada")
+                continue
+            fechas = tarea['params']['dates'][0]
+            inicio, fin = (datetime.strptime(fechas[k], '%m-%d-%Y').date() for k in ('startDate', 'endDate'))
+            self.stdout.write(f"  {tarea['task_name']}: {inicio} a {fin} desde ORNL ({len(celdas)} celdas)")
+            temporal = parte.with_suffix('.tmp')
+            with open(temporal, 'w', newline='', encoding='utf-8') as fh:
+                escritor = csv.writer(fh)
+                escritor.writerow(ENCABEZADO_DAYMET)
+                for i, celda in enumerate(celdas, 1):
+                    escritor.writerows(filas_ornl(celda, self._pedir_ornl(celda, inicio, fin)))
+                    if i % 25 == 0 or i == len(celdas):
+                        self.stdout.write(f'    {i}/{len(celdas)} celdas')
+            temporal.rename(parte)
+            (PARTES_DIR / f'{task_id}.ok').touch()
+
+        destino = DATA_DIR / f"{guardado['nombre']}-DAYMET-004-results.csv"
+        unir_partes(partes, destino)
+        self.stdout.write(self.style.SUCCESS(f'{destino.name}: {len(partes)} partes unidas, '
+                                             f'{destino.stat().st_size / 1e6:.1f} MB'))
+
+    def _pedir_ornl(self, celda, inicio, fin, intentos=3):
+        params = {'lat': celda['lat'], 'lon': celda['lon'], 'vars': 'prcp,tmax,tmin',
+                  'start': inicio.isoformat(), 'end': fin.isoformat(), 'format': 'json'}
+        for intento in range(1, intentos + 1):
+            try:
+                r = requests.get(ORNL_API, params=params, timeout=120)
+                r.raise_for_status()
+                return r.json()
+            except (requests.RequestException, ValueError) as exc:
+                if intento == intentos:
+                    raise CommandError(f"ORNL falló para {celda['id']}: {exc}") from exc
+                time.sleep(10 * intento)
 
     def _validar_capas(self):
         for producto in sorted({p for p, _ in CAPAS}):
@@ -187,13 +276,7 @@ class Command(BaseCommand):
                 self.stdout.write(f'{clave}: {sum(p.exists() for p in partes)}/{len(partes)} partes; falta esperar')
                 continue
             destino = DATA_DIR / f'{nombre}-{clave}-results.csv'
-            with open(destino, 'wb') as dst:
-                for i, parte in enumerate(partes):
-                    with open(parte, 'rb') as src:
-                        if i:
-                            src.readline()  # encabezado repetido
-                        for linea in src:
-                            dst.write(linea)
+            unir_partes(partes, destino)
             self.stdout.write(f'{destino.name}: {len(partes)} partes unidas, {destino.stat().st_size / 1e6:.1f} MB')
         return completo
 

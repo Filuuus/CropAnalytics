@@ -6,8 +6,15 @@ acierta el momento de humectación y secado, pero no el nivel absoluto, que en
 sitios nuevos trae un sesgo constante por el suelo (evaluación en las 6
 estaciones TxSON). El índice 0-100 elimina ese sesgo.
 
-Parámetros iniciales; se calibran con las 18 fechas de siembra de temporal y
-los rendimientos de los 547 ciclos de temporal del dataset.
+Calibración (calibrar_panorama, noviembre de 2026; 19 sitio-año de temporal, 2017-2025):
+- Inicio de lluvias: validado. La siembra cae una mediana de 9 días después del inicio
+  detectado y 16 de 19 sitio-año siembran entre 0 y 21 días después.
+- Búsqueda desde el 1 de junio: se mantiene. En 2015 y 2025 recorta el inicio de algunas
+  celdas (mediana 8 y 4 días), pero buscar desde mayo da inicios falsos en mayo en 2018
+  (156 celdas) y en las 311 celdas en 2023, año de sequía con temporal tardío.
+- Sequía en floración: sin validar. Los días con índice bajo en la floración apenas se
+  relacionan con la anomalía de rendimiento (Spearman de -0.13 a -0.38 con umbrales de
+  20 a 50; con n = 19 haría falta |r| > 0.46). Se conservan los parámetros iniciales.
 """
 from datetime import date, timedelta
 from statistics import median
