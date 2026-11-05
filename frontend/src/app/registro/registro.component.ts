@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 
@@ -12,6 +12,61 @@ const CICLO = ['year', 'condicion', 'fecha_siembra', 'fecha_cosecha', 'hibrido',
 const POR_PAGINA = 50;
 
 type CampoLab = (typeof LAB)[number];
+export type Columna = 'id' | 'year' | 'terreno_municipio' | 'hibrido_nombre' | 'condicion' | 'ms' | 'pc' | 'fdn' | 'rms' | 'leche_ha';
+export type Agrupacion = '' | 'year' | 'terreno_municipio' | 'hibrido' | 'condicion';
+type Valor = number | string | null;
+
+// Columnas numéricas que se promedian en la fila de cada grupo.
+const PROMEDIOS = ['ms', 'pc', 'fdn', 'rms', 'leche_ha'] as const;
+
+export interface Grupo {
+  clave: string;
+  etiqueta: string;
+  filas: CicloRegistro[];
+  promedios: Record<(typeof PROMEDIOS)[number], number | null>;
+}
+
+export function valor(c: CicloRegistro, col: Columna): Valor {
+  if (col === 'ms' || col === 'pc' || col === 'fdn' || col === 'rms') return c.laboratorio_info?.[col] ?? null;
+  return c[col];
+}
+
+// Vacíos siempre al final, sin importar la dirección.
+export function comparar(a: Valor, b: Valor, dir: 1 | -1): number {
+  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
+  return (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'es')) * dir;
+}
+
+const COLUMNA_DE: Record<Exclude<Agrupacion, ''>, Columna> = {
+  year: 'year', terreno_municipio: 'terreno_municipio', hibrido: 'hibrido_nombre', condicion: 'condicion',
+};
+
+function clave(c: CicloRegistro, g: Exclude<Agrupacion, ''>): [string, string] {
+  if (g === 'hibrido') return [String(c.hibrido), [c.hibrido_nombre, c.hibrido_marca].filter(Boolean).join(' · ')];
+  return [String(c[g]), String(c[g])];
+}
+
+export function agrupar(filas: CicloRegistro[], g: Exclude<Agrupacion, ''>, col: Columna, dir: 1 | -1): Grupo[] {
+  const mapa = new Map<string, Grupo>();
+  for (const c of filas) {
+    const [k, etiqueta] = clave(c, g);
+    if (!mapa.has(k)) mapa.set(k, { clave: k, etiqueta, filas: [], promedios: {} as Grupo['promedios'] });
+    mapa.get(k)!.filas.push(c);
+  }
+  const grupos = [...mapa.values()];
+  for (const grupo of grupos) {
+    for (const p of PROMEDIOS) {
+      const v = grupo.filas.map(c => valor(c, p)).filter((x): x is number => typeof x === 'number');
+      grupo.promedios[p] = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    }
+  }
+  // Ordenar por una columna promediada ordena los grupos por su promedio; por la columna
+  // del grupo, por su etiqueta en esa dirección; por cualquier otra, la etiqueta de A a Z.
+  const promedio = (PROMEDIOS as readonly string[]).includes(col) ? (col as (typeof PROMEDIOS)[number]) : null;
+  const propia = COLUMNA_DE[g] === col;
+  const llave = (x: Grupo): Valor => (promedio ? x.promedios[promedio] : g === 'year' ? Number(x.clave) : x.etiqueta);
+  return grupos.sort((a, b) => comparar(llave(a), llave(b), promedio || propia ? dir : 1));
+}
 
 export interface CicloRegistro {
   id: number;
@@ -40,7 +95,7 @@ export interface CambioRegistro {
 
 @Component({
   selector: 'app-registro',
-  imports: [Header, ReactiveFormsModule, DecimalPipe, DatePipe],
+  imports: [Header, ReactiveFormsModule, DecimalPipe, DatePipe, NgTemplateOutlet],
   templateUrl: './registro.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -50,6 +105,18 @@ export class RegistroComponent {
   private readonly url = `${environment.apiUrl}/ciclos/`;
 
   readonly lab = LAB;
+  readonly encabezados: { col: Columna; label: string; num: boolean }[] = [
+    { col: 'id', label: 'ID', num: false },
+    { col: 'year', label: 'Año', num: false },
+    { col: 'terreno_municipio', label: 'Municipio', num: false },
+    { col: 'hibrido_nombre', label: 'Híbrido', num: false },
+    { col: 'condicion', label: 'Condición', num: false },
+    { col: 'ms', label: 'MS', num: true },
+    { col: 'pc', label: 'PC', num: true },
+    { col: 'fdn', label: 'FDN', num: true },
+    { col: 'rms', label: 'RMS', num: true },
+    { col: 'leche_ha', label: 'Leche/ha', num: true },
+  ];
   readonly puedeEditar = computed(() => this.auth.hasAnyRole(['JEFE', 'SADMIN']));
 
   readonly ciclos = signal<CicloRegistro[]>([]);
@@ -61,6 +128,9 @@ export class RegistroComponent {
   readonly anio = signal('');
   readonly condicion = signal('');
   readonly pagina = signal(0);
+  readonly orden = signal<{ col: Columna; dir: 1 | -1 }>({ col: 'year', dir: -1 });
+  readonly agrupacion = signal<Agrupacion>('');
+  readonly abiertos = signal(new Set<string>());
 
   readonly seleccionado = signal<CicloRegistro | null>(null);
   readonly cambios = signal<CambioRegistro[]>([]);
@@ -79,8 +149,19 @@ export class RegistroComponent {
       (!cond || c.condicion === cond) &&
       (!q || `${c.id} ${c.hibrido_marca ?? ''} ${c.hibrido_nombre} ${c.terreno_municipio}`.toLowerCase().includes(q)));
   });
-  readonly paginas = computed(() => Math.max(1, Math.ceil(this.filtrados().length / POR_PAGINA)));
-  readonly visibles = computed(() => this.filtrados().slice(this.pagina() * POR_PAGINA, (this.pagina() + 1) * POR_PAGINA));
+  readonly ordenados = computed(() => {
+    const { col, dir } = this.orden();
+    return [...this.filtrados()].sort((a, b) => comparar(valor(a, col), valor(b, col), dir) || a.id - b.id);
+  });
+  readonly grupos = computed(() => {
+    const g = this.agrupacion();
+    return g ? agrupar(this.ordenados(), g, this.orden().col, this.orden().dir) : [];
+  });
+  // Agrupado, se pagina por grupos; sin agrupar, por ciclos.
+  private readonly total = computed(() => (this.agrupacion() ? this.grupos().length : this.ordenados().length));
+  readonly paginas = computed(() => Math.max(1, Math.ceil(this.total() / POR_PAGINA)));
+  readonly visibles = computed(() => this.ordenados().slice(this.pagina() * POR_PAGINA, (this.pagina() + 1) * POR_PAGINA));
+  readonly gruposVisibles = computed(() => this.grupos().slice(this.pagina() * POR_PAGINA, (this.pagina() + 1) * POR_PAGINA));
 
   readonly form = new FormGroup({
     ...Object.fromEntries(CICLO.map(k => [k, new FormControl<string | number | null>(null)])),
@@ -90,7 +171,7 @@ export class RegistroComponent {
   constructor() {
     this.http.get<CicloRegistro[]>(this.url).subscribe({
       next: data => {
-        this.ciclos.set([...data].sort((a, b) => b.year - a.year || a.id - b.id));
+        this.ciclos.set(data);
         this.cargando.set(false);
       },
       error: () => {
@@ -103,6 +184,33 @@ export class RegistroComponent {
   filtrar(filtro: 'busqueda' | 'anio' | 'condicion', valor: string): void {
     this[filtro].set(valor);
     this.pagina.set(0);
+  }
+
+  ordenar(col: Columna): void {
+    const { col: actual, dir } = this.orden();
+    const numerica = col !== 'terreno_municipio' && col !== 'hibrido_nombre' && col !== 'condicion';
+    // Primer clic: numéricas de mayor a menor, texto de A a Z.
+    this.orden.set({ col, dir: actual === col ? (dir === 1 ? -1 : 1) : numerica ? -1 : 1 });
+    this.pagina.set(0);
+  }
+
+  ariaSort(col: Columna): 'ascending' | 'descending' | 'none' {
+    const { col: actual, dir } = this.orden();
+    return actual !== col ? 'none' : dir === 1 ? 'ascending' : 'descending';
+  }
+
+  agruparPor(g: string): void {
+    this.agrupacion.set(g as Agrupacion);
+    this.abiertos.set(new Set());
+    this.pagina.set(0);
+  }
+
+  alternar(clave: string): void {
+    this.abiertos.update(s => {
+      const nuevo = new Set(s);
+      if (!nuevo.delete(clave)) nuevo.add(clave);
+      return nuevo;
+    });
   }
 
   irA(pagina: number): void {

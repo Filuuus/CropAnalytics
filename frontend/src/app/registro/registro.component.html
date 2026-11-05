@@ -11,7 +11,7 @@
     </div>
 
     <section class="ca-card mb-6 p-4">
-      <div class="grid gap-3 md:grid-cols-[1fr_160px_160px]">
+      <div class="grid gap-3 md:grid-cols-[1fr_160px_160px_190px]">
         <input class="ca-control" type="search" aria-label="Buscar por ID, híbrido o municipio"
           placeholder="Buscar por ID, híbrido o municipio"
           [value]="busqueda()" (input)="filtrar('busqueda', $any($event.target).value)" />
@@ -23,6 +23,13 @@
           <option value="">Riego y temporal</option>
           <option value="Riego">Riego</option>
           <option value="Temporal">Temporal</option>
+        </select>
+        <select class="ca-control" aria-label="Agrupar por" [value]="agrupacion()" (change)="agruparPor($any($event.target).value)">
+          <option value="">Sin agrupar</option>
+          <option value="hibrido">Agrupar por híbrido</option>
+          <option value="terreno_municipio">Agrupar por municipio</option>
+          <option value="year">Agrupar por año</option>
+          <option value="condicion">Agrupar por condición</option>
         </select>
       </div>
     </section>
@@ -122,48 +129,62 @@
             <caption class="sr-only">Ciclos de ensayo</caption>
             <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800/70 dark:text-slate-300">
               <tr>
-                <th scope="col" class="px-3 py-3">ID</th>
-                <th scope="col" class="px-3 py-3">Año</th>
-                <th scope="col" class="px-3 py-3">Municipio</th>
-                <th scope="col" class="px-3 py-3">Híbrido</th>
-                <th scope="col" class="px-3 py-3">Condición</th>
-                <th scope="col" class="px-3 py-3 text-right">MS</th>
-                <th scope="col" class="px-3 py-3 text-right">PC</th>
-                <th scope="col" class="px-3 py-3 text-right">FDN</th>
-                <th scope="col" class="px-3 py-3 text-right">RMS</th>
-                <th scope="col" class="px-3 py-3 text-right">Leche/ha</th>
+                @for (h of encabezados; track h.col) {
+                <th scope="col" class="px-3 py-3" [class.text-right]="h.num" [attr.aria-sort]="ariaSort(h.col)">
+                  <button type="button" class="inline-flex items-center gap-1 uppercase hover:text-slate-900 dark:hover:text-white" (click)="ordenar(h.col)">
+                    {{ h.label }}
+                    <span aria-hidden="true" class="w-3">{{ ariaSort(h.col) === 'ascending' ? '▲' : ariaSort(h.col) === 'descending' ? '▼' : '' }}</span>
+                  </button>
+                </th>
+                }
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
               @if (cargando()) {
               <tr><td colspan="10" class="px-3 py-6 text-center text-slate-500">Cargando…</td></tr>
               }
-              @for (c of visibles(); track c.id) {
-              <tr [class]="seleccionado()?.id === c.id ? 'bg-emerald-50 dark:bg-emerald-900/30' : ''" class="text-slate-700 dark:text-slate-200">
-                <td class="px-3 py-2">
-                  <button type="button" class="font-semibold text-emerald-700 underline dark:text-emerald-400"
-                    [attr.aria-label]="'Ver ciclo ' + c.id" (click)="abrir(c)">{{ c.id }}</button>
+              @if (agrupacion()) {
+              @for (g of gruposVisibles(); track g.clave) {
+              <tr class="bg-slate-50 font-semibold text-slate-800 dark:bg-slate-800/50 dark:text-slate-100">
+                <td colspan="5" class="px-3 py-2">
+                  <button type="button" class="inline-flex items-center gap-2 text-left" [attr.aria-expanded]="abiertos().has(g.clave)" (click)="alternar(g.clave)">
+                    <span aria-hidden="true" class="w-3">{{ abiertos().has(g.clave) ? '▾' : '▸' }}</span>
+                    {{ g.etiqueta }}
+                    <span class="font-normal text-slate-500 dark:text-slate-400">{{ g.filas.length }} {{ g.filas.length === 1 ? 'ciclo' : 'ciclos' }}</span>
+                  </button>
                 </td>
-                <td class="px-3 py-2">{{ c.year }}</td>
-                <td class="px-3 py-2">{{ c.terreno_municipio }}</td>
-                <td class="px-3 py-2">{{ c.hibrido_nombre }}</td>
-                <td class="px-3 py-2">{{ c.condicion }}</td>
-                <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.ms ?? '—' }}</td>
-                <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.pc ?? '—' }}</td>
-                <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.fdn ?? '—' }}</td>
-                <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.rms ?? '—' }}</td>
-                <td class="px-3 py-2 text-right">{{ c.leche_ha === null ? '—' : (c.leche_ha | number: '1.0-0') }}</td>
+                <td class="px-3 py-2 text-right">{{ g.promedios.ms === null ? '—' : (g.promedios.ms | number: '1.1-1') }}</td>
+                <td class="px-3 py-2 text-right">{{ g.promedios.pc === null ? '—' : (g.promedios.pc | number: '1.2-2') }}</td>
+                <td class="px-3 py-2 text-right">{{ g.promedios.fdn === null ? '—' : (g.promedios.fdn | number: '1.1-1') }}</td>
+                <td class="px-3 py-2 text-right">{{ g.promedios.rms === null ? '—' : (g.promedios.rms | number: '1.1-1') }}</td>
+                <td class="px-3 py-2 text-right">{{ g.promedios.leche_ha === null ? '—' : (g.promedios.leche_ha | number: '1.0-0') }}</td>
               </tr>
+              @if (abiertos().has(g.clave)) {
+              @for (c of g.filas; track c.id) {
+              <ng-container *ngTemplateOutlet="fila; context: { $implicit: c }" />
+              }
+              }
               } @empty {
               @if (!cargando()) {
               <tr><td colspan="10" class="px-3 py-6 text-center text-slate-500">Sin resultados.</td></tr>
+              }
+              }
+              } @else {
+              @for (c of visibles(); track c.id) {
+              <ng-container *ngTemplateOutlet="fila; context: { $implicit: c }" />
+              } @empty {
+              @if (!cargando()) {
+              <tr><td colspan="10" class="px-3 py-6 text-center text-slate-500">Sin resultados.</td></tr>
+              }
               }
               }
             </tbody>
           </table>
         </div>
         <nav class="flex items-center justify-between gap-2 border-t border-slate-200 p-3 text-sm dark:border-slate-700" aria-label="Paginación">
-          <span class="text-slate-600 dark:text-slate-300">{{ filtrados().length }} ciclos · página {{ pagina() + 1 }} de {{ paginas() }}</span>
+          <span class="text-slate-600 dark:text-slate-300">
+            {{ filtrados().length }} ciclos@if (agrupacion()) { en {{ grupos().length }} grupos (promedios por grupo)} · página {{ pagina() + 1 }} de {{ paginas() }}
+          </span>
           <div class="flex gap-2">
             <button type="button" class="ca-button-secondary" [disabled]="pagina() === 0" (click)="irA(pagina() - 1)">Anterior</button>
             <button type="button" class="ca-button-secondary" [disabled]="pagina() + 1 >= paginas()" (click)="irA(pagina() + 1)">Siguiente</button>
@@ -173,3 +194,21 @@
     </div>
   </main>
 </div>
+
+<ng-template #fila let-c>
+  <tr [class]="seleccionado()?.id === c.id ? 'bg-emerald-50 dark:bg-emerald-900/30' : ''" class="text-slate-700 dark:text-slate-200">
+    <td class="px-3 py-2">
+      <button type="button" class="font-semibold text-emerald-700 underline dark:text-emerald-400"
+        [attr.aria-label]="'Ver ciclo ' + c.id" (click)="abrir(c)">{{ c.id }}</button>
+    </td>
+    <td class="px-3 py-2">{{ c.year }}</td>
+    <td class="px-3 py-2">{{ c.terreno_municipio }}</td>
+    <td class="px-3 py-2">{{ c.hibrido_nombre }}</td>
+    <td class="px-3 py-2">{{ c.condicion }}</td>
+    <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.ms ?? '—' }}</td>
+    <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.pc ?? '—' }}</td>
+    <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.fdn ?? '—' }}</td>
+    <td class="px-3 py-2 text-right">{{ c.laboratorio_info?.rms ?? '—' }}</td>
+    <td class="px-3 py-2 text-right">{{ c.leche_ha === null ? '—' : (c.leche_ha | number: '1.0-0') }}</td>
+  </tr>
+</ng-template>
