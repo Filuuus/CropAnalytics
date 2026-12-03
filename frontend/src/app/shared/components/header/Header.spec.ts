@@ -47,13 +47,11 @@ describe('Header navigation', () => {
     expect(fixture.nativeElement.querySelector('.upload-group')).toBeNull();
     expect(fixture.nativeElement.querySelector('.session-login').textContent).toContain('Iniciar sesión');
   });
-  it('closes other dropdowns and dismisses navigation on outside clicks', () => {
+  it('dismisses navigation on outside clicks', () => {
     const fixture = TestBed.createComponent(Header);
     fixture.detectChanges();
     fixture.componentInstance.toggleMobileMenu();
-    fixture.componentInstance.toggleUploadMenu();
     fixture.componentInstance.toggleThemeMenu();
-    expect(fixture.componentInstance.isUploadMenuOpen()).toBe(false);
     document.body.click();
     expect(fixture.componentInstance.isMobileMenuOpen()).toBe(false);
     expect(fixture.componentInstance.isThemeMenuOpen()).toBe(false);

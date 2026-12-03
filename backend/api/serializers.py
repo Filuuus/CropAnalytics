@@ -182,10 +182,11 @@ class CicloSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
     def get_leche_ha(self, obj):
+        # Sin proteína, ceniza y FDN medidas, MILK2024 trabajaría casi solo con valores por defecto.
         lab = getattr(obj, 'laboratorio', None)
-        if lab is None or lab.rms is None:
+        if lab is None or None in (lab.rms, lab.pc, lab.cen, lab.fdn):
             return None
-        datos = datos_milk2024(lab.ms, lab.pc, lab.gc, lab.cen, lab.fdn, lab.cnf, lab.rms)
+        datos = datos_milk2024(lab.ms, lab.pc, lab.gc, lab.cen, lab.fdn, lab.cnf, lab.rms, lab.alm)
         return calcular_metricas_milk2024(datos)['leche_ha']
 
 
@@ -233,6 +234,42 @@ class CicloEdicionSerializer(serializers.ModelSerializer):
             if len(cambios) > n:
                 lab.save()
         CambioRegistro.objects.bulk_create(cambios)
+        return ciclo
+
+    def to_representation(self, instance):
+        ciclo = Ciclo.objects.select_related('hibrido', 'laboratorio', 'terreno__municipio__estado').get(pk=instance.pk)
+        return CicloSerializer(ciclo, context=self.context).data
+
+
+class CicloCapturaSerializer(serializers.ModelSerializer):
+    """Alta de un ciclo de ensayo desde la captura de campo, con su resultado de laboratorio opcional."""
+    hibrido_nombre = serializers.CharField(max_length=100)
+    hibrido_marca = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    laboratorio = LaboratorioEdicionSerializer(required=False)
+
+    class Meta:
+        model = Ciclo
+        fields = ['terreno', 'hibrido_nombre', 'hibrido_marca', 'year', 'fecha_siembra',
+                  'fecha_cosecha', 'condicion', 'laboratorio']
+
+    def validate(self, attrs):
+        siembra, cosecha = attrs.get('fecha_siembra'), attrs.get('fecha_cosecha')
+        if siembra and cosecha and cosecha < siembra:
+            raise serializers.ValidationError({'fecha_cosecha': 'La cosecha no puede ser antes de la siembra.'})
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        nombre = validated_data.pop('hibrido_nombre').strip()
+        marca = validated_data.pop('hibrido_marca', '').strip().upper() or None
+        lab_data = validated_data.pop('laboratorio', None)
+        hibrido = (Hibrido.objects.filter(nombre__iexact=nombre, marca__iexact=marca).first() if marca
+                   else Hibrido.objects.filter(nombre__iexact=nombre).first())
+        if hibrido is None:
+            hibrido = Hibrido.objects.create(nombre=nombre, marca=marca)
+        ciclo = Ciclo.objects.create(hibrido=hibrido, **validated_data)
+        if lab_data and any(v is not None for v in lab_data.values()):
+            ResultadoLaboratorio.objects.create(ciclo=ciclo, **lab_data)
         return ciclo
 
     def to_representation(self, instance):

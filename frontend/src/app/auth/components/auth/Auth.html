@@ -88,7 +88,7 @@
               @if (isRegisterMode()) {
               Registra tu cuenta para comenzar a usar la plataforma de analitica agricola.
             } @else {
-            Inicia sesion para continuar con tus analisis y reportes de cultivos.
+            Inicia sesión para continuar con tus análisis y reportes de cultivos.
             }
             </p>
           </div>
@@ -103,7 +103,7 @@
                 @if (isRegisterMode()) {
                 Registro
                 } @else {
-                Login
+                Iniciar sesión
                 }
               </h2>
               <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
@@ -121,7 +121,7 @@
                   ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-100'
                   : 'text-slate-500 dark:text-slate-300'"
                 (click)="onSwitchMode('login')">
-                Login
+                Iniciar sesión
               </button>
               <button type="button" class="flex-1 rounded-md px-4 py-2 text-sm font-medium transition-colors"
                 [ngClass]="mode() === 'register'
@@ -143,13 +143,13 @@
                     : 'border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:border-slate-600 dark:focus:border-blue-400 dark:focus:ring-blue-500/25'"
                   placeholder="Ingresa tu nombre" />
                 @if (isControlInvalid('name')) {
-                <p class="mt-1 text-xs text-red-600 dark:text-red-300">Escribe un nombre valido (minimo 2 caracteres).</p>
+                <p class="mt-1 text-xs text-red-600 dark:text-red-300">Escribe un nombre válido (mínimo 2 caracteres).</p>
                 }
               </div>
               }
 
               <div>
-                <label for="email" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Correo electronico</label>
+                <label for="email" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">Correo electrónico</label>
                 <input id="email" type="email" formControlName="email" autocomplete="email"
                   class="w-full rounded-lg border bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400"
                   [ngClass]="isControlInvalid('email')
@@ -157,7 +157,7 @@
                     : 'border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:border-slate-600 dark:focus:border-blue-400 dark:focus:ring-blue-500/25'"
                   placeholder="correo@ejemplo.com" />
                 @if (isControlInvalid('email')) {
-                <p class="mt-1 text-xs text-red-600 dark:text-red-300">Ingresa un correo electronico valido.</p>
+                <p class="mt-1 text-xs text-red-600 dark:text-red-300">Ingresa un correo electrónico válido.</p>
                 }
               </div>
 
@@ -168,7 +168,7 @@
                   [ngClass]="isControlInvalid('password')
                     ? 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-200 dark:focus:ring-red-500/25'
                     : 'border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:border-slate-600 dark:focus:border-blue-400 dark:focus:ring-blue-500/25'"
-                  placeholder="Minimo 8 caracteres" />
+                  placeholder="Mínimo 8 caracteres" />
                 @if (isControlInvalid('password')) {
                 <p class="mt-1 text-xs text-red-600 dark:text-red-300">La contraseña debe tener al menos 8 caracteres.</p>
                 }
@@ -182,7 +182,7 @@
                 } @else if (isRegisterMode()) {
                 Crear cuenta
                 } @else {
-                Iniciar sesion
+                Iniciar sesión
                 }
               </button>
             </form>
@@ -209,11 +209,11 @@
 
             <p class="mt-6 text-center text-sm text-slate-600 dark:text-slate-300">
               @if (isRegisterMode()) {
-              Ya tienes cuenta?
-              <a routerLink="/auth/login" class="font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-300 dark:hover:text-blue-200">Inicia sesion</a>
+              ¿Ya tienes cuenta?
+              <a routerLink="/auth/login" class="font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-300 dark:hover:text-blue-200">Inicia sesión</a>
               } @else {
-              No tienes cuenta?
-              <a routerLink="/auth/register" class="font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-300 dark:hover:text-blue-200">Registrate</a>
+              ¿No tienes cuenta?
+              <a routerLink="/auth/register" class="font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-300 dark:hover:text-blue-200">Regístrate</a>
               }
             </p>
           </div>

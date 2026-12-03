@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, OnDestroy, AfterViewInit, signal, effect } from '@angular/core';
+import { Component, Input, OnInit, OnDestroy, AfterViewInit, OnChanges, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import * as L from 'leaflet';
 import { ApiService } from '../../../services/api.service';
@@ -10,7 +10,7 @@ import { ApiService } from '../../../services/api.service';
   templateUrl: './MapView.html',
   styleUrls: ['./MapView.css']
 })
-export class MapView implements OnInit, AfterViewInit, OnDestroy {
+export class MapView implements OnInit, AfterViewInit, OnChanges, OnDestroy {
   @Input() filteredCiclos: any[] = [];
   @Input() selectedYear: number[] = [];
   @Input() selectedMarca: string[] = [];
@@ -44,6 +44,10 @@ export class MapView implements OnInit, AfterViewInit, OnDestroy {
     } catch (e) {
       console.warn('Could not set default Leaflet icon:', e);
     }
+  }
+
+  ngOnChanges(): void {
+    this.loadMapData(); // no-op hasta que el mapa exista; luego recarga al cambiar los filtros
   }
 
   ngAfterViewInit(): void {
@@ -112,15 +116,9 @@ export class MapView implements OnInit, AfterViewInit, OnDestroy {
 
     // Build query parameters based on filters
     const params: any = {};
-    if (this.selectedYear.length > 0) {
-      params.year = this.selectedYear[0]; // Use first selected year
-    }
-    if (this.selectedMarca.length > 0) {
-      params.marca = this.selectedMarca[0]; // Use first selected brand
-    }
-    if (this.selectedCondicion.length > 0) {
-      params.condicion = this.selectedCondicion[0]; // Use first selected condition
-    }
+    if (this.selectedYear.length > 0) params.year = this.selectedYear.join(',');
+    if (this.selectedMarca.length > 0) params.marca = this.selectedMarca.join(',');
+    if (this.selectedCondicion.length > 0) params.condicion = this.selectedCondicion.join(',');
 
     this.apiService.getMapStatistics(params).subscribe({
       next: (data) => {

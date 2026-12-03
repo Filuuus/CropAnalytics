@@ -25,15 +25,15 @@ export class Analytics implements OnInit {
   private apiService = inject(ApiService);
 
   labConfig: { [key: string]: { label: string, unit: string } } = {
-    ms: { label: 'Rendimiento Seco (MS)', unit: '%' },
-    pc: { label: 'Proteína Cruda (PC)', unit: '%' },
-    gc: { label: 'Grasa/Ext. Etéreo (GC)', unit: '%' },
+    ms: { label: 'Materia seca (MS)', unit: '%' },
+    pc: { label: 'Proteína cruda (PC)', unit: '%' },
+    gc: { label: 'Grasa (GC)', unit: '%' },
     cen: { label: 'Cenizas (CEN)', unit: '%' },
-    fdn: { label: 'Fibra D.N. (FDN)', unit: '%' },
-    cnf: { label: 'Carbohidratos (CNF)', unit: '%' },
-    pem: { label: 'Peso Específico (PEM)', unit: ' kg/hl' },
+    fdn: { label: 'Fibra detergente neutro (FDN)', unit: '%' },
+    cnf: { label: 'Carbohidratos no fibrosos (CNF)', unit: '%' },
+    pem: { label: 'Peso específico (PEM)', unit: ' kg/hl' },
     pff: { label: 'PFF', unit: '' },
-    dff: { label: 'DFF', unit: '%' },
+    dff: { label: 'Días a floración (DFF)', unit: ' días' },
     ucaff: { label: 'UCAFF', unit: '' },
     npc: { label: 'NPC', unit: '' },
     ppc: { label: 'PPC', unit: '%' },
@@ -106,8 +106,9 @@ export class Analytics implements OnInit {
   }
 
   // MILK2024 se calcula solo en el backend (api/utils/milk_calculator.py)
-  calcularLecheHa(ciclo: any): number {
-    return ciclo.leche_ha ?? 0;
+  // null cuando el ciclo no tiene composición del forraje (proteína, ceniza y FDN)
+  calcularLecheHa(ciclo: any): number | null {
+    return ciclo.leche_ha ?? null;
   }
 
   // Computed Properties
@@ -165,7 +166,7 @@ export class Analytics implements OnInit {
     const grouped = cycles.reduce((acc: any, ciclo: any) => {
       const marca = (ciclo.hibrido_marca && ciclo.hibrido_marca.trim() !== '') 
         ? ciclo.hibrido_marca 
-        : 'Sin Marca Registrada';
+        : 'Sin marca registrada';
       const hibrido = ciclo.hibrido_nombre || 'Desconocido';
       
       if (!acc[marca]) {
@@ -369,7 +370,7 @@ export class Analytics implements OnInit {
   enfocarEnTabla(hibrido_nombre: string) {
     const cycle = this.filteredCiclos().find((c: any) => c.hibrido_nombre === hibrido_nombre);
     if (!cycle) return;
-    const marca = (cycle.hibrido_marca && cycle.hibrido_marca.trim() !== '') ? cycle.hibrido_marca : 'Sin Marca Registrada';
+    const marca = (cycle.hibrido_marca && cycle.hibrido_marca.trim() !== '') ? cycle.hibrido_marca : 'Sin marca registrada';
 
     // Expand Marca by removing from collapsedMarcas
     const collapsedM = new Set(this.collapsedMarcas());
@@ -443,7 +444,7 @@ export class Analytics implements OnInit {
     if (typeof nombre === 'string') {
       const cycle = this.filteredCiclos().find((c: any) => c.hibrido_nombre === nombre);
       if (cycle) {
-        const marca = (cycle.hibrido_marca && cycle.hibrido_marca.trim() !== '') ? cycle.hibrido_marca : 'Sin Marca Registrada';
+        const marca = (cycle.hibrido_marca && cycle.hibrido_marca.trim() !== '') ? cycle.hibrido_marca : 'Sin marca registrada';
         this.toggleHibridoSelection(marca, nombre);
       }
     }
@@ -474,10 +475,10 @@ export class Analytics implements OnInit {
     return h.ciclos.every((c: any) => this.selectedCiclosIds().has(c.id));
   }
 
-  calcularHibridoLecheHa(hibrido: any): number {
-    if (!hibrido || !hibrido.ciclos || hibrido.ciclos.length === 0) return 0;
-    const sum = hibrido.ciclos.reduce((acc: number, c: any) => acc + this.calcularLecheHa(c), 0);
-    return sum / hibrido.ciclos.length;
+  // Promedio solo de los ciclos con análisis; null si ninguno lo tiene
+  calcularHibridoLecheHa(hibrido: any): number | null {
+    const valores: number[] = (hibrido?.ciclos ?? []).map((c: any) => this.calcularLecheHa(c)).filter((v: number | null) => v !== null);
+    return valores.length ? valores.reduce((a, b) => a + b, 0) / valores.length : null;
   }
 
   toggleRowSelection(id: number) {

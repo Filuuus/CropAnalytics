@@ -137,17 +137,19 @@ FALLBACKS_MILK2024 = {
 }
 
 
-def datos_milk2024(ms, pc, gc, cen, fdn, cnf, yield_dm) -> dict:
+def datos_milk2024(ms, pc, gc, cen, fdn, cnf, yield_dm, alm=None) -> dict:
     """
     Única forma de armar la entrada de MILK2024 a partir de columnas de
     ResultadoLaboratorio (% de MS). Valores None o 0 se reemplazan por FALLBACKS_MILK2024.
 
-    El almidón no se mide: se usa el estándar de 30 %, pero nunca mayor que los
-    CNF de la muestra (el almidón es parte de los carbohidratos no fibrosos).
+    Almidón: el medido (alm) si existe; si no, el estándar de 30 %, pero nunca mayor
+    que los CNF de la muestra (el almidón es parte de los carbohidratos no fibrosos).
+    Las digestibilidades in situ (dalm7, dfdn48) no se usan todavía: la hoja pide
+    digestibilidades in vitro (NDFD 30 h) y falta confirmar la equivalencia.
     """
-    medidos = {'ms': ms, 'cp': pc, 'ee': gc, 'ash': cen, 'ndf': fdn}
+    medidos = {'ms': ms, 'cp': pc, 'ee': gc, 'ash': cen, 'ndf': fdn, 'starch': alm}
     datos = {k: medidos.get(k) or v for k, v in FALLBACKS_MILK2024.items()}
-    if cnf:
+    if cnf and not alm:
         datos['starch'] = min(datos['starch'], cnf)
     datos['yield_dm'] = yield_dm
     return datos

@@ -6,6 +6,7 @@ from typing import Dict, List, Optional, Any, Tuple
 from collections import defaultdict
 from django.db.models import Avg
 from .geospatial_estimator import calcular_distancia_haversine, clasificar_zona_climatica
+from .milk_calculator import _generar_justificacion
 
 
 def cargar_historial_regional(hibrido_ids):
@@ -337,7 +338,9 @@ def aplicar_relevancia_regional_a_confianza(
         'color_indicador': color,
         'penalizaciones': confianza_base.get('penalizaciones', []),
         'advertencias': confianza_base.get('advertencias', []),
-        'justificacion': confianza_base.get('justificacion', ''),
+        # Con el factor ya ajustado, para que el texto no muestre el porcentaje y nivel de antes.
+        'justificacion': _generar_justificacion(factor_ajustado, nivel, confianza_base.get('penalizaciones', []),
+                                                confianza_base.get('advertencias', [])),
         'ajuste_geografico': ajuste_geografico,
         'factor_confianza_original': round(factor_base, 1)
     }

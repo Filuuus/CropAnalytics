@@ -51,6 +51,13 @@ class Milk2024Tests(SimpleTestCase):
         self.assertEqual(datos_milk2024(40, 7, 2, 5, 45, None, 20)['starch'], 30.0)
 
 
+class AlmidonMedidoTests(SimpleTestCase):
+    def test_usa_el_almidon_medido_y_si_no_lo_estima(self):
+        from .utils.milk_calculator import datos_milk2024
+        self.assertEqual(datos_milk2024(56.1, 6.72, 2.57, 4.04, 40.5, 46.2, 22.9, alm=27.7)['starch'], 27.7)
+        self.assertEqual(datos_milk2024(56.1, 6.72, 2.57, 4.04, 40.5, 25.0, 22.9)['starch'], 25.0)  # min(30, CNF)
+
+
 class ValidacionPreciosTests(SimpleTestCase):
     def test_precio_no_numerico_da_400(self):
         from rest_framework.test import APIRequestFactory
@@ -78,27 +85,71 @@ class EconomiaEnsilajeTests(SimpleTestCase):
 class PuntuacionHibridosTests(SimpleTestCase):
     @staticmethod
     def candidato(nombre, leche_ton, rendimiento):
-        return {'hibrido': {'nombre': nombre}, '_leche_ton': leche_ton, '_adj_yield': rendimiento,
+        return {'hibrido': {'nombre': nombre}, '_leche_ton': leche_ton, '_rendimiento': rendimiento,
                 '_ndf': 45.0, '_consistency': 0.8}
 
-    def orden(self, suitability, riego):
+    def test_pesos_fijos(self):
         from .utils.hybrid_recommender import _puntuar
-        # A rinde más, B tiene mejor calidad nutricional; NDF y consistencia iguales.
-        ranking = _puntuar([self.candidato('A', 1300, 25), self.candidato('B', 1500, 18)], suitability, riego)
-        return [h['hibrido']['nombre'] for h in ranking]
-
-    def test_pesos_por_banda_de_humedad(self):
-        self.assertEqual(self.orden(40, riego=False), ['B', 'A'])  # sequía: calidad 0.40 > rendimiento 0.20
-        self.assertEqual(self.orden(70, riego=False), ['A', 'B'])  # buena humedad: rendimiento 0.45 > 0.25
-        self.assertEqual(self.orden(40, riego=True), ['A', 'B'])   # con riego: pesos base 0.35 > 0.30
+        # A rinde más, B tiene mejor calidad nutricional: rendimiento 0.35 > calidad 0.30.
+        ranking = _puntuar([self.candidato('A', 1300, 25), self.candidato('B', 1500, 18)])
+        self.assertEqual([h['hibrido']['nombre'] for h in ranking], ['A', 'B'])
 
     def test_mejor_en_todo_obtiene_puntaje_maximo(self):
         from .utils.hybrid_recommender import _puntuar
-        for suitability in (40, 50, 70):
-            mejor = dict(self.candidato('M', 1500, 25), _ndf=40.0, _consistency=0.9)
-            ranking = _puntuar([mejor, self.candidato('P', 1300, 18)], suitability, False)
-            self.assertEqual(ranking[0]['score'], 10000.0)  # los pesos de cada banda suman 1
-            self.assertEqual(ranking[1]['score'], 0.0)
+        mejor = dict(self.candidato('M', 1500, 25), _ndf=40.0, _consistency=0.9)
+        ranking = _puntuar([mejor, self.candidato('P', 1300, 18)])
+        self.assertEqual(ranking[0]['score'], 10000.0)  # los pesos suman 1
+        self.assertEqual(ranking[1]['score'], 0.0)
+
+
+class RecomendacionEnPuntoTests(TestCase):
+    """Ensayo de temporal en (21.0, -102.5) y otro a ~111 km en (22.0, -102.5)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from .ml.celdas import fila_col, id_celda
+        from .models import PanoramaCelda
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='San Miguel el Alto')
+        for lat, nombre in ((21.0, 'Cerca'), (22.0, 'Lejos')):
+            terreno = Terreno.objects.create(municipio=municipio, latitud_gps=lat, longitud_gps=-102.5)
+            ciclo = Ciclo.objects.create(terreno=terreno, hibrido=Hibrido.objects.create(nombre=nombre),
+                                         year=2024, condicion='Temporal')
+            ResultadoLaboratorio.objects.create(ciclo=ciclo, rms=24, ms=35, pc=8.5, gc=3.2, cen=4, fdn=42, cnf=38)
+        cls.celda = id_celda(*fila_col(21.05, -102.5))
+        PanoramaCelda.objects.create(celda_id=cls.celda, anio_inicio=2015, anio_fin=2025, modelo='lstm_frozen',
+                                     resumen={'inicio_lluvias': {'mediana': '06-24'}})
+
+    def post(self, **datos):
+        from rest_framework.test import APIClient
+        return APIClient().post('/api/recomendacion-humedad/', {'extension_ha': 2, **datos}, format='json')
+
+    def test_usa_la_celda_del_punto_y_solo_ensayos_cercanos(self):
+        r = self.post(lat=21.05, lon=-102.5)  # ~5.6 km del ensayo cercano
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['celda']['id'], self.celda)
+        self.assertEqual(r.data['panorama']['inicio_lluvias']['mediana'], '06-24')
+        self.assertEqual(r.data['alcance'], 'completo')
+        self.assertEqual([h['hibrido']['nombre'] for h in r.data['ranking']], ['Cerca'])
+        self.assertEqual(r.data['ranking'][0]['rendimiento']['total_dm_plot'], 48.0)
+
+    def test_extrapolado_y_fuera(self):
+        r = self.post(lat=21.3, lon=-102.5)  # ~33 km
+        self.assertEqual(r.data['alcance'], 'extrapolado')
+        self.assertIsNone(r.data['panorama'])
+        self.assertEqual(len(r.data['ranking']), 1)
+        self.assertEqual(self.post(lat=21.5, lon=-102.5).data['ranking'], [])  # ~55 km de ambos
+
+    def test_ignora_ensayos_de_riego(self):
+        terreno = Terreno.objects.create(municipio=Municipio.objects.first(), latitud_gps=21.5, longitud_gps=-102.5)
+        ciclo = Ciclo.objects.create(terreno=terreno, hibrido=Hibrido.objects.create(nombre='Riego'),
+                                     year=2024, condicion='Riego')
+        ResultadoLaboratorio.objects.create(ciclo=ciclo, rms=30, ms=35, pc=8.5, gc=3.2, cen=4, fdn=42, cnf=38)
+        r = self.post(lat=21.5, lon=-102.5)  # sobre el ensayo de riego, ~55 km de los de temporal
+        self.assertEqual(r.data['alcance'], 'fuera')
+        self.assertEqual(r.data['ranking'], [])
+
+    def test_coordenadas_fuera_de_rango(self):
+        self.assertEqual(self.post(lat=95, lon=-102.5).status_code, 400)
 
 
 class GestionUsuariosTests(TestCase):
@@ -319,6 +370,127 @@ class RegistroCiclosTests(TestCase):
         self.assertEqual(CambioRegistro.objects.count(), 0)
 
 
+class CapturaCiclosTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from .auth_utils import create_user
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Arandas')
+        cls.terreno = Terreno.objects.create(municipio=municipio, latitud_gps=20.7, longitud_gps=-102.3)
+        Hibrido.objects.create(nombre='P4082W', marca='Pioneer')
+        cls.investigador = create_user(name='Ana', email='ana@ejemplo.mx', password='x')
+
+    def post(self, usuario, datos):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        if usuario:
+            client.force_authenticate(usuario)
+        return client.post('/api/ciclos/', datos, format='json')
+
+    def datos(self, **extra):
+        return {'terreno': self.terreno.pk, 'hibrido_nombre': 'p4082w', 'hibrido_marca': 'pioneer',
+                'year': 2026, 'condicion': 'Temporal', 'fecha_siembra': '2026-06-20', **extra}
+
+    def test_requiere_sesion(self):
+        self.assertEqual(self.post(None, self.datos()).status_code, 401)
+        self.assertEqual(Ciclo.objects.count(), 0)
+
+    def test_captura_con_laboratorio_reusa_hibrido(self):
+        lab = {'rms': 24, 'ms': 35, 'pc': 8.5, 'gc': 3.2, 'cen': 4, 'fdn': 42, 'cnf': 38}
+        resp = self.post(self.investigador, self.datos(laboratorio=lab))
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(Hibrido.objects.count(), 1)
+        self.assertEqual(resp.data['hibrido_nombre'], 'P4082W')
+        self.assertEqual(resp.data['laboratorio_info']['ms'], 35)
+        self.assertIsNotNone(resp.data['leche_ha'])
+
+    def test_sin_composicion_no_estima_leche(self):
+        resp = self.post(self.investigador, self.datos(laboratorio={'ms': 51.8, 'rms': 20.5}))
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['laboratorio_info']['rms'], 20.5)
+        self.assertIsNone(resp.data['leche_ha'])
+
+    def test_hibrido_nuevo_y_sin_laboratorio(self):
+        resp = self.post(self.investigador, self.datos(hibrido_nombre='Experimental 1', hibrido_marca='',
+                                                       laboratorio={'ms': None}))
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(Hibrido.objects.count(), 2)
+        self.assertFalse(ResultadoLaboratorio.objects.exists())
+
+    def test_cosecha_antes_de_siembra_no_guarda(self):
+        resp = self.post(self.investigador, self.datos(fecha_cosecha='2026-05-01'))
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('fecha_cosecha', resp.data)
+        self.assertEqual(Ciclo.objects.count(), 0)
+
+
+class ImportarCiclosTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from .auth_utils import create_user
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Zapotlanejo')
+        cls.terreno = Terreno.objects.create(municipio=municipio, latitud_gps=20.75, longitud_gps=-103.11)
+        cls.investigador = create_user(name='Ana', email='ana@ejemplo.mx', password='x')
+
+    def importar(self, texto):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(self.investigador)
+        archivo = SimpleUploadedFile('datos.csv', texto.encode('utf-8'), content_type='text/csv')
+        return client.post('/api/ciclos/importar/', {'archivo': archivo}, format='multipart')
+
+    def csv(self, *filas):
+        cab = 'terreno,hibrido_marca,hibrido_nombre,year,condicion,fecha_siembra,fecha_cosecha,pem,dff,ms,pc,gc,cen,fdn,cnf,rms\n'
+        return cab + ''.join(f'{self.terreno.pk},{f}\n' for f in filas)
+
+    def test_importa_y_no_duplica(self):
+        datos = self.csv('NOVASEM,NA975,2025,Temporal,2025-07-06,2025-11-17,90.2,69,56.1,6.72,2.57,4.04,40.5,46.2,22.9',
+                         'ASPROS,Cromo,2025,Temporal,2025-07-06,2025-11-17,90.9,71,51.8,,,,,,20.5')
+        resp = self.importar(datos)
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['creados'], 2)
+        self.assertEqual(ResultadoLaboratorio.objects.get(ciclo__hibrido__nombre='Cromo').rms, 20.5)
+        self.assertEqual(self.importar(datos).data, {'creados': 0, 'omitidos': 2, 'errores': []})
+        self.assertEqual(Ciclo.objects.count(), 2)
+
+    def test_fila_invalida_no_guarda_nada(self):
+        resp = self.importar(self.csv('NOVASEM,NA975,2025,Temporal,,,,,,,,,,,22.9',
+                                      'ASPROS,Cromo,2025,Sequía,,,,,,,,,,,20.5'))
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data['errores'][0]['fila'], 3)
+        self.assertEqual(Ciclo.objects.count(), 0)
+
+
+class DaymetOrnlTests(SimpleTestCase):
+    def test_bisiesto_omite_31_de_diciembre(self):
+        from .management.commands.solicitar_appeears import filas_ornl
+        datos = {'data': {'year': [2016.0, 2016.0, 2016.0], 'yday': [60.0, 365.0, 1.0],
+                          'prcp (mm/day)': [1.5, 0.0, 2.0], 'tmax (deg c)': [25.0, 20.0, 21.0],
+                          'tmin (deg c)': [8.0, 2.0, 3.0]}}
+        filas = list(filas_ornl({'id': 'M09_1_2', 'lat': 21.0, 'lon': -102.0}, datos))
+        self.assertEqual([f[4] for f in filas], ['2016-02-29', '2016-12-30', '2016-01-01'])
+
+    def test_parte_ornl_se_une_y_se_lee_como_appeears(self):
+        import csv
+        import tempfile
+        from pathlib import Path
+        from .management.commands.solicitar_appeears import ENCABEZADO_DAYMET, filas_ornl, unir_partes
+        from .ml.ml_engine import _read_daymet_all
+        datos = {'data': {'year': [2024.0], 'yday': [18.0], 'prcp (mm/day)': [3.2],
+                          'tmax (deg c)': [24.1], 'tmin (deg c)': [6.5]}}
+        with tempfile.TemporaryDirectory() as d:
+            ornl, appeears, unido = Path(d) / 'p1.csv', Path(d) / 'p2.csv', Path(d) / 'unido.csv'
+            with open(ornl, 'w', newline='') as fh:
+                w = csv.writer(fh); w.writerow(ENCABEZADO_DAYMET)
+                w.writerows(filas_ornl({'id': 'M09_1_2', 'lat': 21.0, 'lon': -102.0}, datos))
+            appeears.write_text(','.join(ENCABEZADO_DAYMET) + '\n'
+                                'altos,M09_1_2,21.0,-102.0,2024-01-19,na,7212.0,4311.0,0.0,24.85,6.77\n')
+            unir_partes([ornl, appeears], unido)
+            dias = _read_daymet_all(str(unido))['M09_1_2']
+        self.assertEqual(dias['2024-01-18'], {'Precipitation': 3.2, 'T_Max': 24.1, 'T_Min': 6.5})
+        self.assertEqual(dias['2024-01-19']['T_Max'], 24.85)
+
+
 class DescargaAppeearsTests(SimpleTestCase):
     def test_une_un_producto_solo_cuando_tiene_todas_sus_partes(self):
         import os
@@ -354,3 +526,156 @@ class DescargaAppeearsTests(SimpleTestCase):
             self.assertTrue(cmd._avanzar(['t1', 't2'], 'X', {}))           # t1 no se vuelve a descargar
             unido = (Path(d) / 'X-SPL3SMP-E-006-results.csv').read_text()
             self.assertEqual(unido, 'ID,Date,v\nA,2015-04-01,1\nA,2021-11-06,2\n')
+
+
+class PanoramaApiTests(TestCase):
+    """Ensayo en (21.0, -102.5); 0.01° de latitud ≈ 1.11 km."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from .ml.celdas import fila_col, id_celda
+        from .models import PanoramaCelda
+        estado = Estado.objects.create(nombre='Jalisco')
+        municipio = Municipio.objects.create(estado=estado, nombre='San Miguel el Alto')
+        Terreno.objects.create(municipio=municipio, latitud_gps=21.0, longitud_gps=-102.5, altitud=1900)
+        Terreno.objects.create(municipio=municipio, latitud_gps=0, longitud_gps=0)  # sin coordenadas: se ignora
+        cls.celda_cercana = id_celda(*fila_col(21.09, -102.5))
+        PanoramaCelda.objects.create(celda_id=cls.celda_cercana, anio_inicio=2015, anio_fin=2025, modelo='lstm_frozen',
+                                     resumen={'bandas': {'p50': [50.0] * 366}, 'inicio_lluvias': {'mediana': '06-24'},
+                                              'sequia_floracion': {'probabilidad': 0.18}})
+
+    def get(self, **params):
+        from rest_framework.test import APIClient
+        return APIClient().get('/api/panorama/', params)
+
+    def test_completo_con_panorama(self):
+        r = self.get(lat=21.09, lon=-102.5)  # ~10 km
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['alcance'], 'completo')
+        self.assertAlmostEqual(r.data['km_ensayo'], 10.0, delta=0.2)
+        self.assertEqual(r.data['celda']['id'], self.celda_cercana)
+        self.assertEqual(r.data['inicio_lluvias']['mediana'], '06-24')
+        self.assertEqual(r.data['periodo'], [2015, 2025])
+
+    def test_extrapolado_sin_panorama_calculado(self):
+        r = self.get(lat=21.30, lon=-102.5)  # ~33 km, otra celda sin panorama
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(r.data['alcance'], 'extrapolado')
+
+    def test_fuera_del_area(self):
+        r = self.get(lat=22.0, lon=-102.5)  # ~111 km
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['alcance'], 'fuera')
+        self.assertNotIn('celda', r.data)
+
+    def test_coordenadas_invalidas(self):
+        self.assertEqual(self.get(lat='abc', lon=-102.5).status_code, 400)
+        self.assertEqual(self.get(lon=-102.5).status_code, 400)
+        self.assertEqual(self.get(lat=95, lon=-102.5).status_code, 400)
+
+
+class MapaEstadisticasTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Acatic')
+        terreno = Terreno.objects.create(municipio=municipio, latitud_gps=20.74, longitud_gps=-102.83)
+        hibrido = Hibrido.objects.create(nombre='H1', marca='Asgrow')
+        for anio in (2022, 2023, 2024):
+            Ciclo.objects.create(terreno=terreno, hibrido=hibrido, year=anio, condicion='Temporal')
+
+    def total(self, **params):
+        from rest_framework.test import APIClient
+        r = APIClient().get('/api/mapa-estadisticas/', params)
+        self.assertEqual(r.status_code, 200)
+        return sum(f['properties']['total_ciclos'] for f in r.data['features'])
+
+    def test_filtros_con_varios_valores(self):
+        self.assertEqual(self.total(), 3)
+        self.assertEqual(self.total(year='2023'), 1)
+        self.assertEqual(self.total(year='2022,2024'), 2)
+        self.assertEqual(self.total(year='2024', marca='asgrow,Pioneer', condicion='Temporal'), 1)
+        self.assertEqual(self.total(condicion='Riego'), 0)
+
+
+class PonderacionPorDistanciaTests(TestCase):
+    """Un híbrido en dos ensayos a ~22 km entre sí: 20 t/ha en (21.0, -102.5) y 30 t/ha en (21.2, -102.5)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Jalostotitlán')
+        hibrido = Hibrido.objects.create(nombre='H')
+        for lat, rms in ((21.0, 20), (21.2, 30)):
+            terreno = Terreno.objects.create(municipio=municipio, latitud_gps=lat, longitud_gps=-102.5)
+            ciclo = Ciclo.objects.create(terreno=terreno, hibrido=hibrido, year=2024, condicion='Temporal')
+            ResultadoLaboratorio.objects.create(ciclo=ciclo, rms=rms, ms=35, pc=8.5, gc=3.2, cen=4, fdn=42, cnf=38)
+
+    def rendimiento(self, lat):
+        from .utils.hybrid_recommender import recomendar_hibridos
+        return recomendar_hibridos(lat, -102.5, 1)['ranking'][0]['rendimiento']['historico_dm_ha']
+
+    def test_pesos(self):
+        from .utils.hybrid_recommender import peso_distancia
+        self.assertEqual(peso_distancia(0), 1.0)
+        self.assertAlmostEqual(peso_distancia(25), 0.368, places=3)
+
+    def test_el_ensayo_cercano_pesa_mas(self):
+        cerca_a, medio, cerca_b = self.rendimiento(21.0), self.rendimiento(21.1), self.rendimiento(21.2)
+        # A 22 km el otro ensayo pesa exp(-(22.2/25)²) = 0.45: (20 + 30·0.45) / 1.45 = 23.1
+        self.assertAlmostEqual(cerca_a, 23.1, delta=0.1)
+        self.assertAlmostEqual(medio, 25, delta=0.1)  # a la misma distancia de ambos
+        self.assertAlmostEqual(cerca_b, 26.9, delta=0.1)
+
+
+class EfectoDeSitioTests(TestCase):
+    """Dos híbridos en dos ensayos a ~22 km: X rinde más en A (21.0) y Y en B (21.2); A rindió más en conjunto."""
+
+    @classmethod
+    def setUpTestData(cls):
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Acatic')
+        x, y = Hibrido.objects.create(nombre='X'), Hibrido.objects.create(nombre='Y')
+        for lat, rms_x, rms_y in ((21.0, 33, 22), (21.2, 20, 30)):
+            terreno = Terreno.objects.create(municipio=municipio, latitud_gps=lat, longitud_gps=-102.5)
+            for hibrido, rms in ((x, rms_x), (y, rms_y)):
+                ciclo = Ciclo.objects.create(terreno=terreno, hibrido=hibrido, year=2024, condicion='Temporal')
+                ResultadoLaboratorio.objects.create(ciclo=ciclo, rms=rms, ms=35, pc=8.5, gc=3.2, cen=4, fdn=42, cnf=38)
+
+    def test_el_orden_y_el_indice_cambian_con_el_sitio(self):
+        from .utils.hybrid_recommender import _ajustar_sitios, recomendar_hibridos
+        a, b = recomendar_hibridos(21.0, -102.5, 1), recomendar_hibridos(21.2, -102.5, 1)
+        self.assertEqual([h['hibrido']['nombre'] for h in a['ranking']], ['X', 'Y'])
+        self.assertEqual([h['hibrido']['nombre'] for h in b['ranking']], ['Y', 'X'])
+        self.assertGreater(a['entorno']['indice'], 1)
+        self.assertLess(b['entorno']['indice'], 1)
+        self.assertEqual(_ajustar_sitios([]), ({}, {}, {}))
+
+    def test_amplificacion_de_demostracion(self):
+        from django.test import override_settings
+        from .utils.hybrid_recommender import recomendar_hibridos
+        with override_settings(DEMO_AMPLIFICACION=1):
+            x1 = recomendar_hibridos(21.0, -102.5, 1)
+        with override_settings(DEMO_AMPLIFICACION=2):
+            x2 = recomendar_hibridos(21.0, -102.5, 1)
+        self.assertAlmostEqual(x2['entorno']['indice'], x1['entorno']['indice'] ** 2, places=2)
+        self.assertEqual(x2['entorno']['amplificacion'], 2)
+        self.assertGreater(x2['ranking'][0]['rendimiento']['estimado_dm_ha'],
+                           x1['ranking'][0]['rendimiento']['estimado_dm_ha'])
+
+
+class NormalizarMarcasTests(TestCase):
+    def test_mayusculas_pionner_y_duplicados(self):
+        import importlib
+        from django.apps import apps
+        migracion = importlib.import_module('api.migrations.0007_normalizar_marcas')
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Acatic')
+        terreno = Terreno.objects.create(municipio=municipio, latitud_gps=21.0, longitud_gps=-102.5)
+        alce = Hibrido.objects.create(nombre='Alce', marca='Asgrow ')
+        p1 = Hibrido.objects.create(nombre='P32208W', marca='PIONNER')
+        p2 = Hibrido.objects.create(nombre='P32208W', marca='PIONEER')
+        sin_marca = Hibrido.objects.create(nombre='CRM77', marca=None)
+        Ciclo.objects.create(terreno=terreno, hibrido=p2, year=2024, condicion='Temporal')
+        migracion.normalizar_marcas(apps, None)
+        self.assertEqual(Hibrido.objects.get(pk=alce.pk).marca, 'ASGROW')
+        self.assertEqual(Hibrido.objects.get(pk=p1.pk).marca, 'PIONEER')
+        self.assertFalse(Hibrido.objects.filter(pk=p2.pk).exists())
+        self.assertEqual(Ciclo.objects.get().hibrido_id, p1.pk)   # el ciclo pasa al híbrido que queda
+        self.assertIsNone(Hibrido.objects.get(pk=sin_marca.pk).marca)

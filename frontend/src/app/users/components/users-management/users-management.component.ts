@@ -52,7 +52,7 @@ export class UsersManagementComponent implements OnInit {
       return {
         title: willDeactivate ? 'Inhabilitar usuario' : 'Activar usuario',
         description: willDeactivate
-          ? `${name} no podra iniciar sesion mientras este inhabilitado.`
+          ? `${name} no podrá iniciar sesión mientras esté inhabilitado.`
           : `${name} recuperara el acceso a la plataforma.`,
         confirmLabel: willDeactivate ? 'Si, inhabilitar' : 'Si, activar',
         tone: willDeactivate ? 'amber' : 'green',

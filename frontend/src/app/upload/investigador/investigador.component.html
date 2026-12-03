@@ -1,20 +1,17 @@
 <div class="upload-page">
   <header-1></header-1>
   <div class="role-toggle-bar">
-    <span>Modo Captura (Investigador)</span>
-    @if (authService.hasAnyRole(['JEFE', 'SADMIN'])) {
-    <button class="btn btn-soft" (click)="switchToJefe()">Cambiar a Jefe</button>
-    }
+    <span>Modo captura (investigador)</span>
   </div>
   <div class="app">
   <header>
     <section class="hero">
       <div class="hero-top">
         <div class="brand">
-          <h1>Sentineli</h1>
+          <h1>Captura de ensayos</h1>
           <p>
-            Captura ágil para registros de siembra y cosecha de híbridos de maíz.
-            La interfaz está pensada para ser clara, rápida y cómoda en campo.
+            Captura de ciclos de ensayo de híbridos de maíz para ensilaje: ubicación, siembra, cosecha
+            y resultados de laboratorio. Cada registro queda disponible en el registro de ensayos y en las gráficas.
           </p>
         </div>
         <div class="status">Formulario de investigador activo</div>
@@ -23,42 +20,76 @@
   </header>
 
   <main>
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
     <div class="top-grid">
       <section class="card">
         <div class="card-head">
-          <h2>Datos generales del registro</h2>
-          <p>Completa primero la información base para identificar el muestreo sin perder tiempo.</p>
+          <h2>Datos generales del ciclo</h2>
+          <p>Ubicación del ensayo, híbrido y fechas de siembra y cosecha.</p>
         </div>
         <div class="card-body">
           <div class="grid grid-2">
             <div class="field">
-              <label for="fecha">Fecha y hora</label>
-              <input id="fecha" type="datetime-local" />
-              <div class="hint">Se puede dejar precargado al entrar al formulario.</div>
-            </div>
-
-            <div class="field">
-              <label for="investigador">Investigador</label>
-              <input id="investigador" type="text" placeholder="Nombre completo" />
-            </div> 
-
-            <div class="field">
               <label for="municipio">Municipio</label>
-              <select id="municipio">
-                <option value="">Selecciona una opción</option>
-                <option>Lagos de Moreno</option>
-                <option>San Juan de los Lagos</option>
-                <option>Jalostotitlán</option>
-                <option>Valle de Guadalupe</option>
-                <option>Tepatitlán</option>
-                <option>Acatic</option>
+              <select id="municipio" [value]="municipio() ?? ''" (change)="elegirMunicipio($any($event.target).value)">
+                <option value="">Selecciona un municipio</option>
+                @for (m of municipios(); track m.id) {
+                <option [value]="m.id">{{ m.nombre }}</option>
+                }
               </select>
             </div>
 
             <div class="field">
-              <label for="parcela">Parcela</label>
-              <input id="parcela" type="text" placeholder="Nombre o identificador de la parcela" />
-              <div class="hint">Este campo no es opcional. Ayuda a ubicar cada registro con precisión.</div>
+              <label for="terreno">Parcela de ensayo</label>
+              <select id="terreno" formControlName="terreno" [attr.aria-invalid]="invalido('terreno')">
+                <option [ngValue]="null">{{ municipio() ? 'Selecciona una parcela' : 'Elige primero el municipio' }}</option>
+                @for (t of terrenosMunicipio(); track t.id) {
+                <option [ngValue]="t.id">
+                  Parcela {{ t.id }} · {{ t.latitud_gps | number:'1.4-4' }}, {{ t.longitud_gps | number:'1.4-4' }}@if (t.altitud) { · {{ t.altitud | number:'1.0-0' }} m}
+                </option>
+                }
+              </select>
+              @if (invalido('terreno')) { <div class="hint">Selecciona la parcela del ensayo.</div> }
+            </div>
+
+            <div class="field">
+              <label for="hibrido">Híbrido</label>
+              <input id="hibrido" type="text" list="hibridos" formControlName="hibrido_nombre"
+                placeholder="Nombre del híbrido" [attr.aria-invalid]="invalido('hibrido_nombre')" />
+              <datalist id="hibridos">
+                @for (h of nombresHibrido(); track h) { <option [value]="h"></option> }
+              </datalist>
+              <div class="hint">Si el híbrido no existe, se registra como nuevo.</div>
+            </div>
+
+            <div class="field">
+              <label for="marca">Marca (opcional)</label>
+              <input id="marca" type="text" formControlName="hibrido_marca" placeholder="Ej. Pioneer" />
+            </div>
+
+            <div class="field">
+              <label for="year">Año del ciclo</label>
+              <input id="year" type="number" formControlName="year" [attr.aria-invalid]="invalido('year')" />
+            </div>
+
+            <div class="field">
+              <label for="condicion">Condición</label>
+              <select id="condicion" formControlName="condicion" [attr.aria-invalid]="invalido('condicion')">
+                <option value="">Selecciona</option>
+                <option value="Temporal">Temporal</option>
+                <option value="Riego">Riego</option>
+              </select>
+              @if (invalido('condicion')) { <div class="hint">Indica si el ensayo fue de riego o temporal.</div> }
+            </div>
+
+            <div class="field">
+              <label for="siembra">Fecha de siembra</label>
+              <input id="siembra" type="date" formControlName="fecha_siembra" />
+            </div>
+
+            <div class="field">
+              <label for="cosecha">Fecha de cosecha</label>
+              <input id="cosecha" type="date" formControlName="fecha_cosecha" />
             </div>
           </div>
         </div>
@@ -67,133 +98,101 @@
       <aside class="card">
         <div class="card-head">
           <h2>Guía rápida</h2>
-          <p>Todo lo necesario para llenar el registro sin tropiezos.</p>
+          <p>Lo necesario para llenar el registro sin tropiezos.</p>
         </div>
         <div class="card-body helper-panel">
           <div class="info-box">
-            <h3>Flujo recomendado</h3>
-            <p>Llena primero los datos generales, después los datos agronómicos y al final las observaciones.</p>
-          </div>
-
-          <div class="info-box">
-            <h3>Campos clave</h3>
+            <h3>Campos obligatorios</h3>
             <div class="chips">
-              <span class="chip">Municipio</span>
               <span class="chip">Parcela</span>
               <span class="chip">Híbrido</span>
-              <span class="chip">Etapa</span>
-              <span class="chip">Rendimiento</span>
+              <span class="chip">Año</span>
+              <span class="chip">Condición</span>
             </div>
           </div>
 
           <div class="info-box">
-            <h3>Estado del registro</h3>
-            <div class="mini-list">
-              <div class="mini-item"><strong>Captura</strong><span class="tag">Pendiente</span></div>
-              <div class="mini-item"><strong>Revisión</strong><span class="tag">Por enviar</span></div>
-              <div class="mini-item"><strong>Gráficas</strong><span class="tag">Disponible</span></div>
-            </div>
+            <h3>Laboratorio</h3>
+            <p>Con rendimiento de materia seca y la composición del forraje, el sistema calcula la leche por hectárea con MILK2024.</p>
           </div>
+
         </div>
       </aside>
     </div>
 
-    <section class="section">
+    <section class="section" formGroupName="laboratorio">
       <div class="section-head">
-        <h2>Datos agronómicos y de campo</h2>
-        <p>Campos organizados para que el investigador lea de arriba hacia abajo sin sentir que el formulario “muerde”.</p>
+        <h2>Resultados de laboratorio (opcional)</h2>
+        <p>Valores en base seca, tal como los reporta el laboratorio.</p>
       </div>
 
       <div class="section-body">
         <div class="grid grid-3">
+          @for (c of camposLab; track c.key) {
           <div class="field">
-            <label for="hibrido">Híbrido</label>
-            <select id="hibrido">
-              <option value="">Selecciona</option>
-              <option>Híbrido 1</option>
-              <option>Híbrido 2</option>
-              <option>Experimental</option>
-              <option>Otro</option>
-            </select>
+            <label [for]="c.key">{{ c.label }}</label>
+            <input [id]="c.key" type="number" step="0.01" min="0" [formControlName]="c.key" />
           </div>
-
-          <div class="field">
-            <label for="ciclo">Ciclo</label>
-            <select id="ciclo">
-              <option value="">Selecciona</option>
-              <option>Temporal</option>
-              <option>Riego</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="etapa">Etapa fenológica</label>
-            <select id="etapa">
-              <option value="">Selecciona</option>
-              <option>Emergencia</option>
-              <option>Vegetativo</option>
-              <option>Floración</option>
-              <option>Llenado de grano</option>
-              <option>Madurez</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="altura">Altura de planta (cm)</label>
-            <input id="altura" type="number" step="0.1" placeholder="Ej. 120.5" />
-          </div>
-
-          <div class="field">
-            <label for="tallo">Diámetro de tallo (cm)</label>
-            <input id="tallo" type="number" step="0.1" placeholder="Ej. 2.4" />
-          </div>
-
-          <div class="field">
-            <label for="hojas">Número de hojas</label>
-            <input id="hojas" type="number" step="1" placeholder="Ej. 14" />
-          </div>
-
-          <div class="field">
-            <label for="ndvi">NDVI</label>
-            <input id="ndvi" type="number" step="0.01" placeholder="Ej. 0.78" />
-          </div>
-
-          <div class="field">
-            <label for="humedad">Humedad del suelo (%)</label>
-            <input id="humedad" type="number" step="0.1" placeholder="Ej. 32.5" />
-          </div>
-
-          <div class="field">
-            <label for="temp">Temperatura ambiente (°C)</label>
-            <input id="temp" type="number" step="0.1" placeholder="Ej. 28.3" />
-          </div>
-
-          <div class="field">
-            <label for="lluvia">Precipitación (mm)</label>
-            <input id="lluvia" type="number" step="0.1" placeholder="Ej. 12.8" />
-          </div>
-
-          <div class="field">
-            <label for="rendimiento">Rendimiento estimado (t/ha)</label>
-            <input id="rendimiento" type="number" step="0.1" placeholder="Ej. 8.7" />
-          </div>
-
-          <div class="field">
-            <label for="observaciones">Observaciones</label>
-            <textarea id="observaciones" placeholder="Condiciones del muestreo, incidencias, plagas, clima, notas de campo..."></textarea>
-          </div>
+          }
         </div>
 
         <div class="actions">
-          <button class="btn btn-primary" type="button">Guardar registro</button>
-          <button class="btn btn-secondary" type="button">Limpiar campos</button>
-          <button class="btn btn-soft" type="button">Enviar a gráficas</button>
+          <button class="btn btn-primary" type="submit" [disabled]="guardando()">
+            {{ guardando() ? 'Guardando…' : 'Guardar registro' }}
+          </button>
+          <button class="btn btn-secondary" type="button" (click)="limpiar()">Limpiar campos</button>
         </div>
 
-        <div class="note">
-          Esta versión prioriza una captura rápida con jerarquía visual clara, controles grandes y etiquetas sencillas.
-          Más adelante se puede conectar con backend, validaciones y almacenamiento.
+        @if (guardado(); as g) {
+        <div class="info-box" role="status">
+          <h3>Registro guardado</h3>
+          <p>
+            Ciclo {{ g.id }}: {{ g.hibrido_nombre }}, {{ g.terreno_municipio }} {{ g.year }}.
+            @if (g.leche_ha !== null) { Leche estimada: {{ g.leche_ha | number:'1.0-0' }} kg/ha. }
+          </p>
         </div>
+        }
+        @if (error()) {
+        <div class="info-box" role="alert">
+          <h3>No se guardó</h3>
+          <p>{{ error() }}</p>
+        </div>
+        }
+      </div>
+    </section>
+    </form>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Carga masiva desde CSV</h2>
+        <p>
+          Para reportes completos de ensayos. Columnas: terreno, hibrido_marca, hibrido_nombre, year, condicion,
+          fecha_siembra, fecha_cosecha y los campos de laboratorio (pem, dff, ppc, ms, cen, pc, gc, fdn, cnf, rms…).
+          Si una fila tiene errores no se guarda ninguna; los ciclos que ya existen se omiten.
+        </p>
+      </div>
+      <div class="section-body">
+        <div class="field">
+          <label for="archivo">Archivo CSV</label>
+          <input #archivoInput id="archivo" type="file" accept=".csv,text/csv" (change)="elegirArchivo(archivoInput)" />
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" type="button" [disabled]="!archivo() || importando()" (click)="importar(archivoInput)">
+            {{ importando() ? 'Cargando…' : 'Cargar archivo' }}
+          </button>
+        </div>
+        @if (importe(); as r) {
+        <div class="info-box" role="status">
+          <h3>Carga terminada</h3>
+          <p>{{ r.creados }} ciclos nuevos; {{ r.omitidos }} ya existían y se omitieron.</p>
+        </div>
+        }
+        @if (errorImporte()) {
+        <div class="info-box" role="alert">
+          <h3>No se cargó el archivo</h3>
+          <p>{{ errorImporte() }}</p>
+        </div>
+        }
       </div>
     </section>
   </main>

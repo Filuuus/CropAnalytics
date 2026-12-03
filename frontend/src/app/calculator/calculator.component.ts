@@ -1,14 +1,16 @@
 import { Component, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../services/api.service';
 import { Header } from '../shared/components/header/Header';
 import { Footer } from '../shared/components/footer/Footer';
+import { NombreHibridoPipe } from '../shared/pipes/nombre-hibrido.pipe';
 
 @Component({
   selector: 'app-calculator',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, Header, Footer],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, Header, Footer, NombreHibridoPipe],
   templateUrl: './calculator.component.html',
   styleUrls: []
 })
@@ -61,6 +63,7 @@ export class CalculatorComponent {
       next: (data) => {
         this.estados = data;
         this.loadingEstados = false;
+        this.cdr.markForCheck();
       },
       error: (err) => {
         console.error('Error loading estados:', err);
@@ -75,6 +78,7 @@ export class CalculatorComponent {
       next: (data) => {
         this.municipios = data;
         this.loadingMunicipios = false;
+        this.cdr.markForCheck();
       },
       error: (err) => {
         console.error('Error loading municipios:', err);
@@ -278,9 +282,9 @@ export class CalculatorComponent {
 
   getScenarioName(scenario: string): string {
     const nameMap: { [key: string]: string } = {
-      'venta': 'Vender Ensilaje',
-      'uso_propio': 'Usar en Lechería',
-      'compra': 'Comprar Ensilaje'
+      'venta': 'Vender ensilaje',
+      'uso_propio': 'Usar en lechería',
+      'compra': 'Comprar ensilaje'
     };
     return nameMap[scenario] || scenario;
   }

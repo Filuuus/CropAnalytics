@@ -57,22 +57,22 @@ export class Main implements AfterViewInit {
 
 
   metricOptions = [
-    { value: 'ms', label: 'Materia Seca (%)' },
-    { value: 'pc', label: 'Proteína Cruda (%)' },
-    { value: 'fdn', label: 'Fibra D.N. (%)' },
-    { value: 'cnf', label: 'Almidón (CNF) (%)' },
-    { value: 'gc', label: 'Grasa (GC) (%)' },
-    { value: 'cen', label: 'Cenizas (CEN) (%)' },
-    { value: 'pem', label: 'Peso Específico (PEM) (kg/hl)' },
+    { value: 'ms', label: 'Materia seca (%)' },
+    { value: 'pc', label: 'Proteína cruda (%)' },
+    { value: 'fdn', label: 'Fibra detergente neutro (%)' },
+    { value: 'cnf', label: 'Carbohidratos no fibrosos (CNF, %)' },
+    { value: 'gc', label: 'Grasa (GC, %)' },
+    { value: 'cen', label: 'Cenizas (CEN, %)' },
+    { value: 'pem', label: 'Peso específico (PEM, kg/hl)' },
     { value: 'pff', label: 'PFF' },
-    { value: 'dff', label: 'DFF (%)' },
+    { value: 'dff', label: 'Días a floración (DFF)' },
     { value: 'ucaff', label: 'UCAFF' },
     { value: 'npc', label: 'NPC' },
     { value: 'ppc', label: 'PPC (%)' },
     { value: 'rmf', label: 'RMF' },
     { value: 'rms', label: 'RMS' },
-    { value: 'leche_ha', label: 'Producción Leche (kg/ha)' },
-    { value: 'ingreso_ha', label: 'Ingreso Bruto ($/ha)' }
+    { value: 'leche_ha', label: 'Producción de leche (kg/ha)' },
+    { value: 'ingreso_ha', label: 'Ingreso bruto ($/ha)' }
   ];
 
   availableMetricOptions = computed(() => {
@@ -125,8 +125,19 @@ export class Main implements AfterViewInit {
   navigateHybrid = output<string>();
 
   // MILK2024 se calcula solo en el backend (api/utils/milk_calculator.py)
-  calcularLecheHa(ciclo: any): number {
-    return ciclo.leche_ha ?? 0;
+  // null cuando el ciclo no tiene análisis de laboratorio: las gráficas lo omiten en vez de graficar 0.
+  calcularLecheHa(ciclo: any): number | null {
+    return ciclo.leche_ha ?? null;
+  }
+
+  calcularIngresoHa(ciclo: any): number | null {
+    const leche = this.calcularLecheHa(ciclo);
+    return leche === null ? null : leche * this.precioLeche();
+  }
+
+  private promedio(vals: (number | null)[]): number | null {
+    const validos = vals.filter((v): v is number => v !== null);
+    return validos.length ? validos.reduce((a, b) => a + b, 0) / validos.length : null;
   }
 
   // Group selected cycles by hybrid and compute consolidations
@@ -287,7 +298,7 @@ export class Main implements AfterViewInit {
         x: {
           title: {
             display: true,
-            text: 'Rendimiento Materia Seca (RMS t/ha)',
+            text: 'Rendimiento de materia seca (RMS, t/ha)',
             color: '#4B5563',
             font: { weight: 'bold' },
           },
@@ -297,7 +308,7 @@ export class Main implements AfterViewInit {
         y: {
           title: {
             display: true,
-            text: 'Carbohidratos No Fibrosos (CNF %)',
+            text: 'Carbohidratos no fibrosos (CNF, %)',
             color: '#4B5563',
             font: { weight: 'bold' },
           },
@@ -470,7 +481,7 @@ export class Main implements AfterViewInit {
             return this.calcularLecheHa(c);
           }
           if (key === 'ingreso_ha') {
-            return this.calcularLecheHa(c) * this.precioLeche();
+            return this.calcularIngresoHa(c);
           }
           return lab[key] !== undefined ? lab[key] : null;
         };
@@ -653,7 +664,7 @@ export class Main implements AfterViewInit {
                 return this.calcularLecheHa(match);
               }
               if (m === 'ingreso_ha') {
-                return this.calcularLecheHa(match) * this.precioLeche();
+                return this.calcularIngresoHa(match);
               }
               return match?.laboratorio_info?.[m] ?? null;
             });
@@ -668,7 +679,7 @@ export class Main implements AfterViewInit {
                     return this.calcularLecheHa(c);
                   }
                   if (m === 'ingreso_ha') {
-                    return this.calcularLecheHa(c) * this.precioLeche();
+                    return this.calcularIngresoHa(c);
                   }
                   return c.laboratorio_info?.[m];
                 })
@@ -712,11 +723,8 @@ export class Main implements AfterViewInit {
               if (m === 'leche_ha' || m === 'ingreso_ha') {
                 const cycles = s.selected_ciclos || s.ciclos || [];
                 if (cycles.length === 0) return null;
-                const vals = cycles.map((c: any) => {
-                  if (m === 'leche_ha') return this.calcularLecheHa(c);
-                  return this.calcularLecheHa(c) * this.precioLeche();
-                });
-                return vals.reduce((a: number, b: number) => a + b, 0) / vals.length;
+                return this.promedio(cycles.map((c: any) =>
+                  m === 'leche_ha' ? this.calcularLecheHa(c) : this.calcularIngresoHa(c)));
               }
               return s.promedio[m] !== '--' && s.promedio[m] !== undefined ? parseFloat(s.promedio[m]) : null;
             }),
@@ -810,7 +818,7 @@ export class Main implements AfterViewInit {
     // 2. Cabecera y Título
     pdf.setFontSize(22);
     pdf.setTextColor(46, 125, 50); // Verde Sentineli
-    pdf.text('Reporte Analítico Sentineli', 15, 20);
+    pdf.text('Reporte analítico Sentineli', 15, 20);
 
     // 3. Metadatos de Filtros (Contexto Analítico)
     pdf.setFontSize(9);
@@ -853,13 +861,8 @@ export class Main implements AfterViewInit {
       // 4. Cálculos Financieros del Modelo MILK2024
       const calculatedData = this.hibridosSeleccionados().map(h => {
         const cycles = h.ciclos_detalle || [];
-        let avgLeche = 0;
-        let avgIngreso = 0;
-        if (cycles.length > 0) {
-          const totalLeche = cycles.reduce((sum: number, c: any) => sum + this.calcularLecheHa(c), 0);
-          avgLeche = totalLeche / cycles.length;
-          avgIngreso = avgLeche * this.precioLeche();
-        }
+        const avgLeche = this.promedio(cycles.map((c: any) => this.calcularLecheHa(c))) ?? 0;
+        const avgIngreso = avgLeche * this.precioLeche();
         return {
           hibrido: h,
           avgLeche,
@@ -893,14 +896,14 @@ export class Main implements AfterViewInit {
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(9);
       pdf.setTextColor(71, 85, 105); // slate-600
-      pdf.text('Híbrido Líder Financiero:', 20, 51);
+      pdf.text('Híbrido líder en ingreso:', 20, 51);
       pdf.setFont('helvetica', 'bold');
       pdf.setTextColor(16, 185, 129); // emerald-500
       pdf.text(`${topPerformer.hibrido_nombre} (${formatCurrency(topPerformer.avgIngreso)})`, 60, 51);
 
       pdf.setFont('helvetica', 'normal');
       pdf.setTextColor(71, 85, 105);
-      pdf.text('Promedio de Ingreso General de la Selección:', 140, 51);
+      pdf.text('Ingreso promedio de la selección:', 140, 51);
       pdf.setFont('helvetica', 'bold');
       pdf.setTextColor(30, 41, 59);
       pdf.text(formatCurrency(promedioGeneralIngreso), 208, 51);
@@ -914,7 +917,7 @@ export class Main implements AfterViewInit {
       if (plotlyEl) {
         pdf.setFontSize(11);
         pdf.setFont('helvetica', 'bold');
-        pdf.text('Distribución Multidimensional (3D):', 15, 67);
+        pdf.text('Distribución multidimensional (3D):', 15, 67);
         pdf.setFont('helvetica', 'normal');
 
         const plotlyImg = await PlotlyJS.toImage(plotlyEl, {
@@ -935,7 +938,7 @@ export class Main implements AfterViewInit {
       if (chartImg2d) {
         pdf.setFontSize(11);
         pdf.setFont('helvetica', 'bold');
-        pdf.text('Análisis de Perfil Nutricional (2D):', 150, 67);
+        pdf.text('Perfil nutricional (2D):', 150, 67);
         pdf.setFont('helvetica', 'normal');
         pdf.addImage(chartImg2d, 'PNG', 150, 72, 132, 85);
       }
@@ -944,7 +947,7 @@ export class Main implements AfterViewInit {
       pdf.addPage();
       pdf.setFontSize(18);
       pdf.setTextColor(46, 125, 50);
-      pdf.text('Desglose de Datos Seleccionados', 15, 20);
+      pdf.text('Desglose de los datos seleccionados', 15, 20);
 
       const rows = calculatedData.map(item => [
         item.hibrido.hibrido_nombre,
@@ -957,7 +960,7 @@ export class Main implements AfterViewInit {
 
       autoTable(pdf, {
         startY: 28,
-        head: [['Híbrido', 'RMS (t/ha)', 'Fibra (FDN)', 'Almidón (CNF)', 'Leche (kg/ha)', 'Ingreso Bruto']],
+        head: [['Híbrido', 'RMS (t/ha)', 'Fibra (FDN)', 'CNF (%)', 'Leche (kg/ha)', 'Ingreso bruto']],
         body: rows,
         theme: 'striped',
         headStyles: { fillColor: [30, 41, 59], halign: 'center' }, // Color gris pizarra corporativo
@@ -974,7 +977,7 @@ export class Main implements AfterViewInit {
       // 7. Pie de página y Guardado
       pdf.setFontSize(8);
       pdf.setTextColor(150, 150, 150);
-      pdf.text('Sentineli Biological Intelligence - Confidencial', 15, pdf.internal.pageSize.getHeight() - 10);
+      pdf.text('Sentineli · Inteligencia agrícola', 15, pdf.internal.pageSize.getHeight() - 10);
 
       pdf.save('Sentineli_Reporte_Analitico.pdf');
 

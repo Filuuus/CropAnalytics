@@ -5,11 +5,13 @@ import { Auth } from "./components/auth/Auth";
 const routes: Routes = [
   {
     path: "login",
+    title: "Iniciar sesión · Sentineli",
     component: Auth,
     data: { mode: "login" },
   },
   {
     path: "register",
+    title: "Crear cuenta · Sentineli",
     component: Auth,
     data: { mode: "register" },
   },

@@ -37,11 +37,6 @@
   transition: background-color 150ms, color 150ms;
 }
 .nav-link:hover, .nav-link.is-active { background: var(--ca-surface-muted); color: var(--ca-primary-strong); }
-.nav-feature { min-height: 38px; border: 1px solid; border-radius: 999px; font-size: 11px; }
-.nav-milk { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
-.nav-smap { color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; }
-:host-context(.dark) .nav-milk { color: #6ee7b7; background: #064e3b; border-color: #047857; }
-:host-context(.dark) .nav-smap { color: #bfdbfe; background: #1e3a8a; border-color: #2563eb; }
 .upload-group { position: relative; gap: 0; }
 .upload-group > button { min-width: 28px; min-height: 44px; border-radius: 8px; }
 .session-button { border: 1px solid var(--ca-border); background: var(--ca-surface); }

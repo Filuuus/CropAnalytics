@@ -62,6 +62,14 @@
     @apply container mx-auto w-full flex-grow px-4 py-8;
   }
 
+  .ca-title {
+    @apply text-3xl font-bold text-slate-900 dark:text-slate-100;
+  }
+
+  .ca-subtitle {
+    @apply mt-2 max-w-3xl text-sm text-slate-600 dark:text-slate-300;
+  }
+
   .ca-card {
     @apply rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900;
   }

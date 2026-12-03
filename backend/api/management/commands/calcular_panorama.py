@@ -1,4 +1,6 @@
 import json
+import statistics
+from collections import defaultdict
 from datetime import date
 
 import numpy as np
@@ -14,6 +16,17 @@ from api.models import PanoramaCelda
 def _mas_reciente(patron):
     archivos = sorted((settings.BASE_DIR / 'data').glob(patron), key=lambda p: p.stat().st_mtime)
     return archivos[-1] if archivos else None
+
+
+def _lluvia_jun_oct(dias: dict) -> float | None:
+    """Lluvia media de junio a octubre (mm) de Daymet, solo con años completos en ese periodo."""
+    mm, n = defaultdict(float), defaultdict(int)
+    for d, v in dias.items():
+        if '06' <= d[5:7] <= '10':
+            mm[d[:4]] += v['Precipitation']
+            n[d[:4]] += 1
+    anios = [a for a in mm if n[a] >= 150]
+    return sum(mm[a] for a in anios) / len(anios) if anios else None
 
 
 class Command(BaseCommand):
@@ -51,6 +64,15 @@ class Command(BaseCommand):
             }
             if i % 50 == 0:
                 self.stdout.write(f'  {i}/{len(smap)} celdas')
+
+        # Lluvia del temporal contra la mediana de la región: dato observado, no del modelo.
+        lluvia = {c: _lluvia_jun_oct(daymet.get(c, {})) for c in resultados}
+        validas = [v for v in lluvia.values() if v is not None]
+        mediana = statistics.median(validas) if validas else None
+        for c, res in resultados.items():
+            if lluvia[c] is not None:
+                res['resumen']['clima'] = {'lluvia_jun_oct_mm': round(lluvia[c]),
+                                           'vs_region_pct': round(100 * (lluvia[c] / mediana - 1))}
 
         if opts['vista_previa']:
             with open(opts['vista_previa'], 'w', encoding='utf-8') as fh:

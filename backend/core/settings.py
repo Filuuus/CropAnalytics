@@ -180,6 +180,10 @@ SIMPLE_JWT = {
 # Solo se usa para verificar el ID token de Google (no requiere el client secret)
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_OAUTH_CLIENT_ID', '')
 
+# Demostración: multiplica las diferencias entre ubicaciones del ranking en un punto
+# (efecto de sitio, hybrid_recommender.py). 1 = sin amplificar; la interfaz avisa si es otro valor.
+DEMO_AMPLIFICACION = float(os.environ.get('DEMO_AMPLIFICACION') or 1)
+
 # ---------------------------------------------------------------------------
 # ML Pipeline settings
 # ---------------------------------------------------------------------------

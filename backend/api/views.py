@@ -1,8 +1,14 @@
-from django.shortcuts import render
 
 # Create your views here.
 from django.contrib.auth import get_user_model
 from rest_framework import filters, mixins, status, viewsets
+import csv
+import io
+from functools import reduce
+from operator import or_
+
+from django.db import transaction
+from django.db.models import Q
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
@@ -10,12 +16,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
-from .models import Terreno, Ciclo
+from .models import Terreno, Ciclo, ResultadoLaboratorio
 from .auth_utils import active_jefe_count, is_initial_jefe
-from .permissions import IsJefeOrSadmin
+from .permissions import IsInvestigadorOrHigher, IsJefeOrSadmin
 from .serializers import (
     AdminUserSerializer,
     CambioRegistroSerializer,
+    CicloCapturaSerializer,
     CicloEdicionSerializer,
     CicloSerializer,
     GoogleLoginSerializer,
@@ -178,21 +185,74 @@ class TerrenoViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Terreno.objects.select_related('municipio__estado').all()
     serializer_class = TerrenoSerializer
 
-class CicloViewSet(mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSet):
+class CicloViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSet):
     """
-    Devuelve los ciclos agrícolas (público). JEFE y SADMIN corrigen valores con PATCH;
-    cada campo cambiado queda en CambioRegistro (GET /ciclos/{id}/cambios/).
+    Devuelve los ciclos agrícolas (público). INVESTIGADOR, JEFE y SADMIN capturan ciclos nuevos
+    con POST; JEFE y SADMIN corrigen valores con PATCH y cada campo cambiado queda en
+    CambioRegistro (GET /ciclos/{id}/cambios/).
     Optimizado con select_related para cargar híbrido y laboratorio en una sola consulta.
     """
-    http_method_names = ['get', 'patch', 'head', 'options']
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
 
     def get_permissions(self):
+        if self.action in ('create', 'importar'):
+            return [IsInvestigadorOrHigher()]
         if self.action in ('partial_update', 'cambios'):
             return [IsJefeOrSadmin()]
         return [AllowAny()]
 
     def get_serializer_class(self):
+        if self.action == 'create':
+            return CicloCapturaSerializer
         return CicloEdicionSerializer if self.action == 'partial_update' else CicloSerializer
+
+    @action(detail=False, methods=['post'])
+    def importar(self, request):
+        """
+        Carga masiva desde CSV con las columnas de la captura (terreno, hibrido_marca, hibrido_nombre,
+        year, condicion, fecha_siembra, fecha_cosecha) más los campos de laboratorio. Todo o nada:
+        si una fila falla no se guarda ninguna. Omite los ciclos que ya existen (mismo terreno,
+        híbrido, año y condición) para que repetir la carga no duplique datos.
+        """
+        archivo = request.FILES.get('archivo')
+        if archivo is None:
+            raise ValidationError({'archivo': 'Adjunta un archivo CSV.'})
+        try:
+            filas = list(csv.DictReader(io.StringIO(archivo.read().decode('utf-8-sig'))))
+        except UnicodeDecodeError:
+            raise ValidationError({'archivo': 'El archivo debe estar en UTF-8.'})
+        if not filas:
+            raise ValidationError({'archivo': 'El archivo no tiene filas.'})
+
+        campos_lab = [f.name for f in ResultadoLaboratorio._meta.fields if f.name not in ('id', 'ciclo')]
+        creados, omitidos, errores = [], 0, []
+        with transaction.atomic():
+            for n, fila in enumerate(filas, start=2):
+                fila = {k.strip(): (v or '').strip() for k, v in fila.items() if k}
+                datos = {k: fila[k] or None for k in ('terreno', 'year', 'condicion', 'fecha_siembra', 'fecha_cosecha') if k in fila}
+                datos['hibrido_nombre'] = fila.get('hibrido_nombre', '')
+                datos['hibrido_marca'] = fila.get('hibrido_marca', '')
+                datos['laboratorio'] = {k: fila[k] for k in campos_lab if fila.get(k)}
+                marca = {'hibrido__marca__iexact': datos['hibrido_marca']} if datos['hibrido_marca'] else {}
+                try:
+                    existe = Ciclo.objects.filter(
+                        terreno_id=datos.get('terreno'), year=datos.get('year'), condicion=datos.get('condicion'),
+                        hibrido__nombre__iexact=datos['hibrido_nombre'], **marca,
+                    ).exists()
+                except (ValueError, TypeError):
+                    existe = False  # valores inválidos: el serializer reporta el error de la fila
+                if existe:
+                    omitidos += 1
+                    continue
+                serializer = CicloCapturaSerializer(data=datos, context={'request': request})
+                if serializer.is_valid():
+                    creados.append(serializer.save().pk)
+                else:
+                    errores.append({'fila': n, 'errores': serializer.errors})
+            if errores:
+                transaction.set_rollback(True)
+                return Response({'creados': 0, 'omitidos': omitidos, 'errores': errores}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'creados': len(creados), 'omitidos': omitidos, 'errores': []}, status=status.HTTP_201_CREATED)
 
     @action(detail=True)
     def cambios(self, request, pk=None):
@@ -213,93 +273,15 @@ class CicloViewSet(mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSet):
             queryset = queryset.filter(terreno_id=terreno_id)
         return queryset
 
-from django.db.models import Avg, Count, Sum
+from django.db.models import Avg, Count
 from .utils.milk_calculator import calcular_metricas_milk2024, calcular_valor_ensilaje, datos_milk2024
-from .utils.geospatial_estimator import aplicar_ajuste_geoespacial
 from .utils.location_recommender import (
     calcular_relevancia_regional,
     cargar_historial_regional,
     aplicar_relevancia_regional_a_confianza,
     obtener_ubicacion_desde_municipio
 )
-from .models import Hibrido, ResultadoLaboratorio, Terreno, Estado, Municipio
-
-class CalcularProductorView(APIView):
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        hibrido_id = request.data.get('hibrido_id')
-        yield_dm = request.data.get('yield_dm')
-
-        if not hibrido_id or yield_dm is None:
-            return Response(
-                {'detail': 'hibrido_id y yield_dm son campos obligatorios.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        try:
-            yield_dm = float(yield_dm)
-        except ValueError:
-            return Response(
-                {'detail': 'yield_dm debe ser un número válido.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Buscar el híbrido por ID o Nombre
-        try:
-            if isinstance(hibrido_id, int) or (isinstance(hibrido_id, str) and hibrido_id.isdigit()):
-                hibrido = Hibrido.objects.get(id=int(hibrido_id))
-            else:
-                hibrido = Hibrido.objects.get(nombre__iexact=str(hibrido_id))
-        except Hibrido.DoesNotExist:
-            return Response(
-                {'detail': f'Híbrido con ID o nombre "{hibrido_id}" no encontrado.'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-
-        # Realizar consulta ORM para traer los promedios químicos de ese híbrido
-        averages = ResultadoLaboratorio.objects.filter(ciclo__hibrido=hibrido).aggregate(
-            avg_ms=Avg('ms'),
-            avg_pc=Avg('pc'),
-            avg_gc=Avg('gc'),
-            avg_cen=Avg('cen'),
-            avg_fdn=Avg('fdn'),
-            avg_cnf=Avg('cnf'),
-        )
-
-        datos = datos_milk2024(
-            averages['avg_ms'], averages['avg_pc'], averages['avg_gc'],
-            averages['avg_cen'], averages['avg_fdn'], averages['avg_cnf'], yield_dm,
-        )
-
-        # Calcular métricas MILK2024
-        resultados = calcular_metricas_milk2024(datos)
-        
-        # Calcular valor económico del ensilaje (opcional, basado en parámetros del request)
-        precios_mercado = _precios_mercado(request)
-        
-        analisis_economico = calcular_valor_ensilaje(datos, resultados, precios_mercado)
-
-        return Response({
-            'hibrido': {
-                'id': hibrido.id,
-                'nombre': hibrido.nombre,
-                'marca': hibrido.marca
-            },
-            'valores_bromatologicos_promedio': {
-                'ms': round(datos['ms'], 2),
-                'cp': round(datos['cp'], 2),
-                'ee': round(datos['ee'], 2),
-                'ash': round(datos['ash'], 2),
-                'ndf': round(datos['ndf'], 2),
-                'ndfd': datos['ndfd'],
-                'undf240': datos['undf240'],
-                'starch': datos['starch'],
-                'starch_d': datos['starch_d']
-            },
-            **resultados,
-            'analisis_economico': analisis_economico
-        }, status=status.HTTP_200_OK)
+from .models import Estado, Municipio
 
 class OptimizarSemillaView(APIView):
     permission_classes = [AllowAny]
@@ -403,7 +385,7 @@ class OptimizarSemillaView(APIView):
         ) if municipio_id or estado_id else {}
 
         ranking = []
-        MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+        MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
         def format_date(d):
             return f"{d.day} de {MESES[d.month - 1]}"
@@ -544,148 +526,6 @@ class OptimizarSemillaView(APIView):
 
         return Response(ranking, status=status.HTTP_200_OK)
 
-class CalcularProductorGeoView(APIView):
-    """
-    Endpoint mejorado que incluye ajustes geoespaciales basados en la ubicación del terreno.
-    Permite al productor obtener estimaciones más precisas considerando factores geográficos.
-    """
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        hibrido_id = request.data.get('hibrido_id')
-        yield_dm = request.data.get('yield_dm')
-        terreno_id = request.data.get('terreno_id')
-        
-        # Coordenadas opcionales si no se proporciona terreno_id
-        latitud = request.data.get('latitud')
-        longitud = request.data.get('longitud')
-        altitud = request.data.get('altitud')
-
-        if not hibrido_id or yield_dm is None:
-            return Response(
-                {'detail': 'hibrido_id y yield_dm son campos obligatorios.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        try:
-            yield_dm = float(yield_dm)
-        except ValueError:
-            return Response(
-                {'detail': 'yield_dm debe ser un número válido.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Buscar el híbrido
-        try:
-            if isinstance(hibrido_id, int) or (isinstance(hibrido_id, str) and hibrido_id.isdigit()):
-                hibrido = Hibrido.objects.get(id=int(hibrido_id))
-            else:
-                hibrido = Hibrido.objects.get(nombre__iexact=str(hibrido_id))
-        except Hibrido.DoesNotExist:
-            return Response(
-                {'detail': f'Híbrido con ID o nombre "{hibrido_id}" no encontrado.'},
-                status=status.HTTP_404_NOT_FOUND
-            )
-
-        # Obtener coordenadas del terreno o usar las proporcionadas
-        if terreno_id:
-            try:
-                terreno = Terreno.objects.get(id=terreno_id)
-                latitud = terreno.latitud_gps
-                longitud = terreno.longitud_gps
-                altitud = terreno.altitud
-                ubicacion_info = {
-                    'terreno_id': terreno.id,
-                    'municipio': terreno.municipio.nombre,
-                    'estado': terreno.municipio.estado.nombre
-                }
-            except Terreno.DoesNotExist:
-                return Response(
-                    {'detail': f'Terreno con ID {terreno_id} no encontrado.'},
-                    status=status.HTTP_404_NOT_FOUND
-                )
-        elif latitud is not None and longitud is not None:
-            try:
-                latitud = float(latitud)
-                longitud = float(longitud)
-                altitud = float(altitud) if altitud is not None else None
-                ubicacion_info = {
-                    'coordenadas_personalizadas': True,
-                    'latitud': latitud,
-                    'longitud': longitud,
-                    'altitud': altitud
-                }
-            except (ValueError, TypeError):
-                return Response(
-                    {'detail': 'Las coordenadas deben ser números válidos.'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-        else:
-            return Response(
-                {'detail': 'Debe proporcionar terreno_id o coordenadas (latitud, longitud).'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Obtener promedios bromatológicos del híbrido
-        averages = ResultadoLaboratorio.objects.filter(ciclo__hibrido=hibrido).aggregate(
-            avg_ms=Avg('ms'),
-            avg_pc=Avg('pc'),
-            avg_gc=Avg('gc'),
-            avg_cen=Avg('cen'),
-            avg_fdn=Avg('fdn'),
-            avg_cnf=Avg('cnf'),
-        )
-
-        datos = datos_milk2024(
-            averages['avg_ms'], averages['avg_pc'], averages['avg_gc'],
-            averages['avg_cen'], averages['avg_fdn'], averages['avg_cnf'], yield_dm,
-        )
-
-        # Calcular métricas MILK2024 base
-        resultados_base = calcular_metricas_milk2024(datos)
-
-        # Aplicar ajuste geoespacial
-        ajuste_geo = aplicar_ajuste_geoespacial(
-            rendimiento_base=yield_dm,
-            latitud=latitud,
-            longitud=longitud,
-            altitud=altitud
-        )
-
-        # Recalcular con rendimiento ajustado
-        datos_ajustados = datos.copy()
-        datos_ajustados['yield_dm'] = ajuste_geo['rendimiento_ajustado']
-        resultados_ajustados = calcular_metricas_milk2024(datos_ajustados)
-
-        return Response({
-            'hibrido': {
-                'id': hibrido.id,
-                'nombre': hibrido.nombre,
-                'marca': hibrido.marca
-            },
-            'ubicacion': ubicacion_info,
-            'valores_bromatologicos_promedio': {
-                'ms': round(datos['ms'], 2),
-                'cp': round(datos['cp'], 2),
-                'ee': round(datos['ee'], 2),
-                'ash': round(datos['ash'], 2),
-                'ndf': round(datos['ndf'], 2),
-                'ndfd': datos['ndfd'],
-                'undf240': datos['undf240'],
-                'starch': datos['starch'],
-                'starch_d': datos['starch_d']
-            },
-            'estimacion_base': {
-                **resultados_base,
-                'yield_dm': yield_dm
-            },
-            'ajuste_geoespacial': ajuste_geo,
-            'estimacion_ajustada': {
-                **resultados_ajustados,
-                'yield_dm': ajuste_geo['rendimiento_ajustado']
-            }
-        }, status=status.HTTP_200_OK)
-
 class EstadoListView(APIView):
     """
     Lista todos los estados disponibles en la base de datos.
@@ -735,7 +575,6 @@ class MapaEstadisticasView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        from django.db.models import Q
         
         # Obtener parámetros de filtro opcionales
         year = request.query_params.get('year')
@@ -750,14 +589,16 @@ class MapaEstadisticasView(APIView):
         ).all()
         
         # Aplicar filtros si existen
+        # Cada filtro acepta varios valores separados por coma (p. ej. year=2023,2024).
         if year:
-            if not year.isdigit():
+            anios = year.split(',')
+            if not all(a.isdigit() for a in anios):
                 raise ValidationError({'year': 'Debe ser un año numérico.'})
-            queryset = queryset.filter(year=int(year))
+            queryset = queryset.filter(year__in=[int(a) for a in anios])
         if marca:
-            queryset = queryset.filter(hibrido__marca__iexact=marca)
+            queryset = queryset.filter(reduce(or_, (Q(hibrido__marca__iexact=m) for m in marca.split(','))))
         if condicion:
-            queryset = queryset.filter(condicion__iexact=condicion)
+            queryset = queryset.filter(reduce(or_, (Q(condicion__iexact=c) for c in condicion.split(','))))
         
         # Agrupar por municipio y calcular estadísticas
         municipios_stats = queryset.values(
@@ -820,256 +661,58 @@ class MapaEstadisticasView(APIView):
 # =============================================================================
 # SOIL MOISTURE ML PIPELINE  (SMAP + Daymet → LSTM → Recommendation)
 # =============================================================================
-import json
-import math
-import os
-from datetime import date
-
-from django.conf import settings
-
-from .ml.plot_registry import JALISCO_PLOTS, snap_to_nearest_plot
-from .ml.ml_engine import SM_HUMEDO, SM_SECO, run_inference
-from .models import SoilMoisturePlot
+from .ml.celdas import RADIO_COMPLETO_KM, RADIO_MAX_KM, centro, fila_col, id_celda
+from .models import PanoramaCelda
+from .utils.geospatial_estimator import calcular_distancia_haversine
 
 
-# ---------------------------------------------------------------------------
-# Helper: build corn recommendation from moisture profile
-# ---------------------------------------------------------------------------
-def _corn_recommendation(mean_sm: float, dry_days: int, wet_days: int,
-                          min_sm: float, max_sm: float) -> dict:
+class PanoramaView(APIView):
     """
-    Baseline hybrid-corn advisory derived from the estimated annual
-    soil-moisture profile. Uses the project thresholds SM_SECO / SM_HUMEDO
-    (ml_engine); 0.20 marks the upper edge of the marginal band.
-    """
-    year_days = 366  # 2024 was a leap year
-
-    stress_pct = round(dry_days / year_days * 100, 1)
-    excess_pct = round(wet_days / year_days * 100, 1)
-
-    # Irrigation scheduling advice
-    if mean_sm < SM_SECO:
-        irrigation = "Alto riesgo de estrés hídrico. Se recomienda riego suplementario cada 5–7 días durante fases vegetativas."
-        regimen = "Riego"
-    elif mean_sm < 0.20:
-        irrigation = "Humedad marginal. Monitoreo semanal recomendado; activar riego si sm < 0.18 m³/m³."
-        regimen = "Riego"
-    elif mean_sm <= SM_HUMEDO:
-        irrigation = "Humedad óptima para maíz. Riego de precisión en floración (R1-R3) únicamente."
-        regimen = "Temporal"
-    else:
-        irrigation = "Exceso de humedad detectado. Verificar drenaje para prevenir anoxia radicular."
-        regimen = "Temporal"
-
-    # Hybrid selection guidance
-    if dry_days > 90:
-        hybrid_note = "Seleccionar híbridos con tolerancia a sequía (ej. H-567, DK-7088)."
-    elif wet_days > 120:
-        hybrid_note = "Preferir híbridos con resistencia a enfermedades foliares en condiciones húmedas (ej. P3553W)."
-    else:
-        hybrid_note = "Perfil hídrico equilibrado. Híbridos de alto potencial como DK-2038 o ASGROW-780."
-
-    # Planting window
-    if mean_sm > 0.22:
-        planting_window = "15 Abril – 15 Mayo (humedad de siembra adecuada)"
-    else:
-        planting_window = "1 Mayo – 1 Junio (esperar inicio de lluvias para garantizar germinación)"
-
-    return {
-        "regimen_recomendado": regimen,
-        "irrigacion": irrigation,
-        "hibrido_sugerido": hybrid_note,
-        "ventana_siembra": planting_window,
-        "alerta_estres_hidrico": stress_pct > 20,
-        "alerta_exceso_humedad": excess_pct > 30,
-        "dias_estres_pct": stress_pct,
-        "dias_exceso_pct": excess_pct,
-        "rango_optimo_pct": round(
-            (year_days - dry_days - wet_days) / year_days * 100, 1
-        ),
-    }
-
-
-class SoilMoistureAnalysisView(APIView):
-    """
-    POST /api/soil-moisture/
-    -----------------------
-    Accepts a user's GPS pin, snaps it to the nearest of the 11 pre-loaded
-    Jalisco municipality plots, runs the LSTM inference pipeline, and returns
-    a full soil-moisture time-series with a corn recommendation payload.
-
-    Request body:
-        { "lat": 20.65, "lon": -103.35 }
-
-    Response 200:
-        {
-          "snapped_plot": { id, name, lat, lon, distance_km },
-          "timeseries": [ { "date": "2024-01-01", "soil_moisture": 0.27 }, … ],
-          "metrics": { mean_sm, min_sm, max_sm, dry_days, wet_days, model_backend },
-          "recommendation": { … }
-        }
-    """
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        # --- 1. Validate input ---
-        try:
-            user_lat = float(request.data.get("lat"))
-            user_lon = float(request.data.get("lon"))
-        except (TypeError, ValueError):
-            return Response(
-                {"detail": "Se requieren campos 'lat' y 'lon' numéricos."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # --- 2. Spatial snap: nearest Jalisco plot via Haversine ---
-        snapped = snap_to_nearest_plot(user_lat, user_lon)
-        best_plot = snapped
-        best_dist = snapped["distance_km"]
-
-        # --- 3. Check day-level cache in DB ---
-        today = date.today()
-        cached = SoilMoisturePlot.objects.filter(
-            plot_id=best_plot["id"], analysis_date=today
-        ).first()
-
-        if cached:
-            ts = json.loads(cached.timeseries_json) if cached.timeseries_json else []
-            metrics = {
-                "mean_sm": cached.mean_sm,
-                "min_sm":  cached.min_sm,
-                "max_sm":  cached.max_sm,
-                "dry_days":  cached.dry_days,
-                "wet_days":  cached.wet_days,
-                "model_backend": cached.model_backend,
-            }
-            recommendation = _corn_recommendation(
-                cached.mean_sm or 0.25,
-                cached.dry_days or 0,
-                cached.wet_days or 0,
-                cached.min_sm or 0.05,
-                cached.max_sm or 0.55,
-            )
-            return Response({
-                "snapped_plot": {
-                    "id": best_plot["id"],
-                    "name": best_plot["name"],
-                    "lat": best_plot["lat"],
-                    "lon": best_plot["lon"],
-                    "distance_km": round(best_dist, 2),
-                },
-                "timeseries": ts,
-                "metrics": metrics,
-                "recommendation": recommendation,
-                "cache": True,
-            }, status=status.HTTP_200_OK)
-
-        # --- 4. Resolve data file paths ---
-        default_smap = os.path.join(
-            settings.BASE_DIR, "data",
-            "CropAnalytics-BOB-SMAP-2024-SPL3SMP-E-006-results.csv"
-        )
-        master_csv  = getattr(settings, "ML_SMAP_MASTER_CSV", default_smap)
-        daymet_csv  = getattr(settings, "ML_DAYMET_CSV", None)
-
-        try:
-            result = run_inference(best_plot["smap_id"], master_csv, daymet_csv)
-        except FileNotFoundError:
-            return Response(
-                {
-                    "detail": (
-                        f"Archivo CSV maestro SMAP no encontrado. "
-                        f"Ruta esperada: {master_csv}"
-                    )
-                },
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
-        except ValueError as exc:
-            return Response(
-                {"detail": str(exc)},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        except Exception as exc:
-            return Response(
-                {"detail": f"Error en el motor de inferencia: {str(exc)}"},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
-        # --- 5. Build timeseries list (includes raw SMAP column) ---
-        timeseries = [
-            {
-                "date": d,
-                "soil_moisture": sm,
-                "smap_raw": raw,
-            }
-            for d, sm, raw in zip(
-                result["dates"], result["soil_moisture"], result["smap_raw"]
-            )
-        ]
-
-        metrics = {
-            "mean_sm":         result["mean_sm"],
-            "min_sm":          result["min_sm"],
-            "max_sm":          result["max_sm"],
-            "dry_days":        result["dry_days"],
-            "wet_days":        result["wet_days"],
-            "valid_smap_days": result["valid_smap_days"],
-            "has_daymet":      result["has_daymet"],
-            "model_backend":   result["model_backend"],
-        }
-
-        recommendation = _corn_recommendation(
-            result["mean_sm"],
-            result["dry_days"],
-            result["wet_days"],
-            result["min_sm"],
-            result["max_sm"],
-        )
-
-        # --- 6. Persist result (upsert on unique_together) ---
-        SoilMoisturePlot.objects.update_or_create(
-            plot_id=best_plot["id"],
-            analysis_date=today,
-            defaults={
-                "plot_name": best_plot["name"],
-                "latitude": best_plot["lat"],
-                "longitude": best_plot["lon"],
-                "mean_sm": result["mean_sm"],
-                "min_sm":  result["min_sm"],
-                "max_sm":  result["max_sm"],
-                "dry_days":  result["dry_days"],
-                "wet_days":  result["wet_days"],
-                "model_backend": result["model_backend"],
-                "timeseries_json": json.dumps(timeseries),
-            },
-        )
-
-        return Response({
-            "snapped_plot": {
-                "id": best_plot["id"],
-                "smap_id": best_plot["smap_id"],
-                "name": best_plot["name"],
-                "lat": best_plot["lat"],
-                "lon": best_plot["lon"],
-                "distance_km": round(best_dist, 2),
-            },
-            "timeseries": timeseries,
-            "metrics": metrics,
-            "recommendation": recommendation,
-            "cache": False,
-        }, status=status.HTTP_200_OK)
-
-
-class PlotListView(APIView):
-    """
-    GET /api/soil-moisture/plots/
-    Lists all 11 pre-loaded Jalisco municipality plots.
-    Useful for frontend map initialisation.
+    GET /api/panorama/?lat=20.87&lon=-102.71
+    Panorama de humedad de la celda SMAP de 9 km que contiene el punto, con el
+    alcance según la distancia del punto al ensayo de campo más cercano:
+    completo (≤ 25 km), extrapolado (≤ 40 km) o fuera (> 40 km, sin panorama).
+    503 si la celda aún no tiene panorama calculado (calcular_panorama).
     """
     permission_classes = [AllowAny]
 
     def get(self, request):
-        return Response(JALISCO_PLOTS, status=status.HTTP_200_OK)
+        try:
+            lat = float(request.query_params['lat'])
+            lon = float(request.query_params['lon'])
+        except (KeyError, TypeError, ValueError):
+            return Response({'detail': "Se requieren 'lat' y 'lon' numéricos."}, status=status.HTTP_400_BAD_REQUEST)
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return Response({'detail': 'Coordenadas fuera de rango.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        ensayos = Terreno.objects.exclude(latitud_gps=0).exclude(longitud_gps=0).values_list(
+            'latitud_gps', 'longitud_gps')
+        km = min((calcular_distancia_haversine(lat, lon, t_lat, t_lon) for t_lat, t_lon in ensayos),
+                 default=float('inf'))
+        alcance = 'completo' if km <= RADIO_COMPLETO_KM else 'extrapolado' if km <= RADIO_MAX_KM else 'fuera'
+        base = {'ubicacion': {'lat': lat, 'lon': lon},
+                'km_ensayo': round(km, 1) if km != float('inf') else None, 'alcance': alcance}
+        if alcance == 'fuera':
+            return Response({**base, 'detail': f'Ubicación a más de {RADIO_MAX_KM} km de un ensayo de campo; '
+                                               'no hay datos para estimar el panorama.'})
+
+        fila, col = fila_col(lat, lon)
+        c_lat, c_lon = centro(fila, col)
+        celda = {'id': id_celda(fila, col), 'lat': round(c_lat, 6), 'lon': round(c_lon, 6)}
+        panorama = PanoramaCelda.objects.filter(celda_id=celda['id']).first()
+        if panorama is None:
+            return Response({**base, 'celda': celda,
+                             'detail': 'El panorama de humedad de esta celda aún no se ha calculado.'},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({
+            **base,
+            'celda': celda,
+            'periodo': [panorama.anio_inicio, panorama.anio_fin],
+            'modelo': panorama.modelo,
+            'calculado_en': panorama.calculado_en,
+            'indice': 'Índice relativo 0-100 respecto al historial de la propia celda; no es humedad en m³/m³.',
+            **panorama.resumen,
+        })
 
 
 # =============================================================================
@@ -1081,47 +724,15 @@ from .utils.hybrid_recommender import recomendar_hibridos
 class RecomendacionHumedadView(APIView):
     """
     POST /api/recomendacion-humedad/
-    --------------------------------
-    Accepts user plot parameters and returns a ranked list of hybrid varieties
-    scored against both MILK2024 performance and estimated soil moisture
-    compatibility.
+    Ranking de híbridos estimado en el punto marcado (lat, lon): panorama de humedad de su
+    celda SMAP de 9 km y ensayos del mismo régimen a no más de 40 km (hybrid_recommender).
 
-    Request body:
-        {
-          "lat":           20.74,           # GPS pin latitude
-          "lon":           -102.83,         # GPS pin longitude
-          "extension_ha":  5.0,             # plot size in hectares
-          "has_irrigation": false,          # true = "Riego", false = "Temporal"
-          "year":          2024,            # optional, default 2024
-          "precio_ensilaje": 2800.0,        # optional market price overrides
-          "precio_leche":    10.50,
-          "costo_produccion": 1800.0,
-          "costo_transporte": 150.0
-        }
+    Solo temporal: las parcelas de riego se estiman en /optimizar-semilla/ (Calculadora).
 
-    Response 200:
-        {
-          "snapped_plot":    { id, smap_id, name, lat, lon, distance_km },
-          "sm_profile":      { annual_mean_sm, growing_mean_sm, stress_index,
-                               rainfed_suitability, is_real_data, model_backend },
-          "sm_warning":      str | null,
-          "condicion":       "Temporal" | "Riego",
-          "year":            int,
-          "extension_ha":    float,
-          "ranking":         [
-            {
-              "hibrido":               { id, nombre, marca },
-              "n_ciclos_historicos":   int,
-              "rendimiento":           { historico_dm_ha, ajustado_sm_dm_ha,
-                                         factor_ajuste_sm, total_dm_plot, avg_dff },
-              "bromatologia":          { ms, cp, ee, ash, ndf },
-              "milk2024":              { ... },
-              "analisis_economico":    { ... },
-              "score":                 float
-            }, …
-          ],
-          "nota_proyeccion": str | null
-        }
+    Cuerpo: lat, lon, extension_ha y, opcionales, precio_ensilaje,
+    precio_leche, costo_produccion, costo_transporte.
+    Respuesta: ubicacion, celda, panorama (o null si no se ha calculado), condicion,
+    alcance (completo | extrapolado | fuera), km_ensayo, ensayos, ranking, aviso.
     """
     permission_classes = [AllowAny]
 
@@ -1137,16 +748,8 @@ class RecomendacionHumedadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        has_irrigation = request.data.get("has_irrigation", False)
-        if isinstance(has_irrigation, str):
-            has_irrigation = has_irrigation.lower() in ("true", "1", "yes")
-        has_irrigation = bool(has_irrigation)
-
-        try:
-            year = int(request.data.get("year", 2024))
-        except (TypeError, ValueError):
-            year = 2024
-
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return Response({"detail": "Coordenadas fuera de rango."}, status=status.HTTP_400_BAD_REQUEST)
         if extension_ha <= 0:
             return Response(
                 {"detail": "'extension_ha' debe ser mayor que cero."},
@@ -1160,14 +763,7 @@ class RecomendacionHumedadView(APIView):
                 lat=lat,
                 lon=lon,
                 extension_ha=extension_ha,
-                has_irrigation=has_irrigation,
-                year=year,
                 precios_mercado=precios,
-            )
-        except FileNotFoundError as exc:
-            return Response(
-                {"detail": f"Archivo de datos no encontrado: {exc}"},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         except Exception as exc:
             return Response(
