@@ -9,7 +9,7 @@
         Análisis de Suelo por Satélite
       </h1>
       <p class="mt-3 text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
-        Ancla tu parcela en el mapa, indica su extensión y régimen hídrico. Estimamos en tu punto: su celda SMAP de 9 km (humedad 2015-2025 con el modelo LSTM) y los ensayos de campo a no más de 40 km.
+        Ancla tu parcela de temporal en el mapa e indica su extensión. Estimamos en tu punto: su celda SMAP de 9 km (humedad 2015-2025 con el modelo LSTM) y los ensayos de campo a no más de 40 km.
       </p>
     </div>
 
@@ -59,32 +59,10 @@
             <p *ngIf="form.get('extension_ha')?.touched && form.get('extension_ha')?.invalid" class="text-rose-500 text-[10px] mt-1">Extensión obligatoria > 0.</p>
           </div>
 
-          <!-- Irrigation toggle -->
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-1.5">Régimen Hídrico</label>
-            <div class="grid grid-cols-2 gap-2">
-              <label class="relative flex flex-col items-center justify-center p-2 rounded-xl border-2 cursor-pointer transition-all duration-200"
-                [class.border-blue-500]="!form.get('has_irrigation')?.value"
-                [class.bg-blue-50]="!form.get('has_irrigation')?.value"
-                [class.dark:bg-blue-950]="!form.get('has_irrigation')?.value"
-                [class.border-slate-200]="form.get('has_irrigation')?.value"
-                [class.dark:border-slate-700]="form.get('has_irrigation')?.value">
-                <input type="radio" [value]="false" formControlName="has_irrigation" class="sr-only">
-                <span class="text-base">☁️</span>
-                <span class="text-[10px] font-bold mt-0.5 text-slate-900 dark:text-white">Temporal</span>
-              </label>
-              <label class="relative flex flex-col items-center justify-center p-2 rounded-xl border-2 cursor-pointer transition-all duration-200"
-                [class.border-blue-500]="form.get('has_irrigation')?.value"
-                [class.bg-blue-50]="form.get('has_irrigation')?.value"
-                [class.dark:bg-blue-950]="form.get('has_irrigation')?.value"
-                [class.border-slate-200]="!form.get('has_irrigation')?.value"
-                [class.dark:border-slate-700]="!form.get('has_irrigation')?.value">
-                <input type="radio" [value]="true" formControlName="has_irrigation" class="sr-only">
-                <span class="text-base">💧</span>
-                <span class="text-[10px] font-bold mt-0.5 text-slate-900 dark:text-white">Riego</span>
-              </label>
-            </div>
-          </div>
+          <p class="text-[10px] text-slate-500 dark:text-slate-400">
+            Estimación para <strong>temporal</strong>. ¿Parcela de riego? Usa la
+            <a routerLink="/calculator" class="font-bold text-blue-600 dark:text-blue-400 hover:underline">Calculadora</a>.
+          </p>
 
           <!-- Economic params -->
           <div class="border-t border-slate-200 dark:border-slate-700 pt-4">
@@ -234,7 +212,7 @@
                   <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ h.hibrido.marca }} – {{ h.hibrido.nombre }}</p>
                   <p class="text-[10px] text-slate-500 dark:text-slate-400">
                     Leche: <strong class="text-blue-600 dark:text-blue-400">{{ h.milk2024.leche_ha | number:'1.0-0' }} kg/ha</strong> ·
-                    Rend.: {{ h.rendimiento.historico_dm_ha | number:'1.1-2' }} t MS/ha
+                    Rend.: {{ h.rendimiento.historico_dm_ha | number:'1.1-2' }} t MS/ha · ensayo a {{ h.km_ensayo_mas_cercano | number:'1.0-1' }} km
                   </p>
                   <!-- Mini score bar -->
                   <div class="mt-1.5 flex gap-0.5 h-1.5 rounded-full overflow-hidden w-full" *ngIf="h.score_breakdown">

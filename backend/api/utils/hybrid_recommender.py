@@ -3,11 +3,12 @@ hybrid_recommender.py: ranking de híbridos en el punto que marca el usuario.
 
 1. El punto se convierte a su propia celda SMAP de 9 km (EASE-Grid 2.0, celdas.py), sin
    acercarlo a una parcela de referencia, y se lee su panorama de humedad (PanoramaCelda).
-2. Se toman los ensayos de campo del mismo régimen (Riego / Temporal) a no más de
+2. Se toman los ensayos de campo de temporal a no más de
    RADIO_MAX_KM del punto. Alcance: completo hasta RADIO_COMPLETO_KM, extrapolado hasta
    RADIO_MAX_KM, fuera más lejos (sin ranking).
-3. Por híbrido se promedian rendimiento y bromatología de esos ensayos, se corre MILK2024
-   (datos_milk2024) y se puntúa.
+3. Por híbrido se promedian rendimiento y bromatología de esos ensayos, ponderando cada ciclo
+   por la distancia de su ensayo al punto (peso_distancia), se corre MILK2024 (datos_milk2024)
+   y se puntúa.
 
 La humedad no ajusta el rendimiento ni los pesos: el LSTM acierta el momento de humectación y
 secado, no el nivel absoluto, y la sequía en floración no está validada (panorama.py). El panorama
@@ -17,7 +18,9 @@ from __future__ import annotations
 
 from typing import Optional
 
-from django.db.models import Avg, Count, StdDev
+import math
+from collections import defaultdict
+
 
 from ..ml.celdas import RADIO_COMPLETO_KM, RADIO_MAX_KM, centro, fila_col, id_celda
 from ..utils.geospatial_estimator import calcular_distancia_haversine
@@ -31,6 +34,24 @@ _W_YIELD = 0.35
 _W_NDF = 0.20
 _W_CONSISTENCY = 0.15
 
+# Peso de cada ciclo según la distancia de su ensayo al punto: núcleo gaussiano
+# exp(-(km / BANDA_KM)²). Con BANDA_KM = RADIO_COMPLETO_KM: mismo sitio 1, 10 km 0.85,
+# 25 km 0.37, 40 km 0.08. Se normaliza por híbrido, así que solo importan los pesos relativos.
+# ponytail: banda fija sin calibrar; ajustarla con validación cruzada por sitio si se necesita.
+BANDA_KM = RADIO_COMPLETO_KM
+_CAMPOS_LAB = ("ms", "pc", "gc", "cen", "fdn", "cnf", "rms", "dff")
+
+
+def peso_distancia(km: float) -> float:
+    return math.exp(-(km / BANDA_KM) ** 2)
+
+
+def _promedio_ponderado(valores: list, pesos: list[float]) -> float | None:
+    """Media ponderada ignorando valores nulos (como Avg del ORM)."""
+    pares = [(float(v), w) for v, w in zip(valores, pesos) if v is not None]
+    total = sum(w for _, w in pares)
+    return sum(v * w for v, w in pares) / total if total else None
+
 
 def _celda(lat: float, lon: float) -> dict:
     fila, col = fila_col(lat, lon)
@@ -41,11 +62,12 @@ def _celda(lat: float, lon: float) -> dict:
             "limites": [[round(s, 6), round(o, 6)], [round(n, 6), round(e, 6)]]}
 
 
-def recomendar_hibridos(lat: float, lon: float, extension_ha: float, has_irrigation: bool,
+def recomendar_hibridos(lat: float, lon: float, extension_ha: float,
                         precios_mercado: Optional[dict] = None) -> dict:
     from ..models import Ciclo, PanoramaCelda, Terreno
 
-    condicion = "Riego" if has_irrigation else "Temporal"
+    # Solo temporal: el panorama de humedad no aplica a parcelas de riego, que usan la Calculadora.
+    condicion = "Temporal"
     celda = _celda(lat, lon)
     pan = PanoramaCelda.objects.filter(celda_id=celda["id"]).first()
     panorama = {
@@ -85,52 +107,50 @@ def recomendar_hibridos(lat: float, lon: float, extension_ha: float, has_irrigat
         f"El ensayo de {condicion.lower()} más cercano está a {km} km: el ranking se extrapola "
         f"desde ensayos a más de {RADIO_COMPLETO_KM} km.")
 
-    ciclos_qs = (
+    km_terreno = {e["terreno"]: e["km"] for e in cercanos}
+    filas = (
         Ciclo.objects
         .filter(
-            terreno_id__in=[e["terreno"] for e in cercanos],
+            terreno_id__in=km_terreno,
             condicion__iexact=condicion,
             laboratorio__isnull=False,
             laboratorio__fdn__gt=20,    # sin FDN, leche_ton sale inflada
             laboratorio__rms__gt=0,
         )
-        .values("hibrido__id", "hibrido__nombre", "hibrido__marca")
-        .annotate(
-            n_ciclos=Count("id"),
-            avg_ms=Avg("laboratorio__ms"),
-            avg_pc=Avg("laboratorio__pc"),
-            avg_gc=Avg("laboratorio__gc"),
-            avg_cen=Avg("laboratorio__cen"),
-            avg_fdn=Avg("laboratorio__fdn"),
-            avg_cnf=Avg("laboratorio__cnf"),
-            avg_yield_dm=Avg("laboratorio__rms"),
-            std_yield_dm=StdDev("laboratorio__rms"),
-            avg_dff=Avg("laboratorio__dff"),
-        )
+        .values("terreno_id", "hibrido__id", "hibrido__nombre", "hibrido__marca",
+                *(f"laboratorio__{c}" for c in _CAMPOS_LAB))
     )
+    por_hibrido = defaultdict(list)
+    for f in filas:
+        por_hibrido[(f["hibrido__id"], f["hibrido__nombre"], f["hibrido__marca"])].append(f)
 
     precios = precios_mercado or {}
     candidates = []
-    for item in ciclos_qs:
-        hist_yield = float(item["avg_yield_dm"])
+    for (h_id, h_nombre, h_marca), ciclos in por_hibrido.items():
+        pesos = [peso_distancia(km_terreno[c["terreno_id"]]) for c in ciclos]
+        prom = {k: _promedio_ponderado([c[f"laboratorio__{k}"] for c in ciclos], pesos) for k in _CAMPOS_LAB}
+        hist_yield = prom["rms"]
         # Con un solo ciclo no hay desviación: se asume CV típico de 0.20.
-        n_cy = item["n_ciclos"]
-        cv = float(item["std_yield_dm"] or 0.0) / hist_yield if n_cy > 1 else 0.20
+        n_cy = len(ciclos)
+        if n_cy > 1:
+            var = sum(w * (c["laboratorio__rms"] - hist_yield) ** 2 for c, w in zip(ciclos, pesos)) / sum(pesos)
+            cv = math.sqrt(var) / hist_yield
+        else:
+            cv = 0.20
         consistency = round(max(0.0, min(1.0, 1.0 - cv)), 4)
 
-        brom = datos_milk2024(item["avg_ms"], item["avg_pc"], item["avg_gc"],
-                              item["avg_cen"], item["avg_fdn"], item["avg_cnf"], hist_yield)
+        brom = datos_milk2024(prom["ms"], prom["pc"], prom["gc"], prom["cen"], prom["fdn"], prom["cnf"], hist_yield)
         milk = calcular_metricas_milk2024(brom)
         econ = calcular_valor_ensilaje(brom, milk, precios)
 
         candidates.append({
-            "hibrido": {"id": item["hibrido__id"], "nombre": item["hibrido__nombre"],
-                        "marca": item["hibrido__marca"]},
+            "hibrido": {"id": h_id, "nombre": h_nombre, "marca": h_marca},
             "n_ciclos_historicos": n_cy,
+            "km_ensayo_mas_cercano": min(km_terreno[c["terreno_id"]] for c in ciclos),
             "rendimiento": {
                 "historico_dm_ha": round(hist_yield, 2),
                 "total_dm_plot": round(hist_yield * extension_ha, 2),
-                "avg_dff": round(float(item["avg_dff"] or 65.0), 1),
+                "avg_dff": round(prom["dff"] or 65.0, 1),
             },
             "bromatologia": {k: round(brom[k], 2) for k in ("ms", "cp", "ee", "ash", "ndf")},
             "milk2024": milk,

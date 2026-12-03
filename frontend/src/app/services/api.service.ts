@@ -50,7 +50,6 @@ export class ApiService {
         lat: number;
         lon: number;
         extension_ha: number;
-        has_irrigation: boolean;
         precio_ensilaje?: number;
         precio_leche?: number;
         costo_produccion?: number;

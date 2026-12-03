@@ -1,5 +1,6 @@
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { SoilAnalysisComponent } from './soil-analysis.component';
 import { ApiService } from '../services/api.service';
 import { Header } from '../shared/components/header/Header';
@@ -9,7 +10,7 @@ describe('Soil analysis submit button', () => {
   it('keeps a single label and icon across repeated loading transitions', async () => {
     await TestBed.configureTestingModule({
       imports: [SoilAnalysisComponent],
-      providers: [{ provide: ApiService, useValue: {} }],
+      providers: [{ provide: ApiService, useValue: {} }, provideRouter([])],
     }).overrideComponent(SoilAnalysisComponent, {
       remove: { imports: [Header, Footer] },
       add: { schemas: [NO_ERRORS_SCHEMA] },

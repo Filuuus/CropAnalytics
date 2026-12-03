@@ -124,7 +124,7 @@ class RecomendacionEnPuntoTests(TestCase):
         return APIClient().post('/api/recomendacion-humedad/', {'extension_ha': 2, **datos}, format='json')
 
     def test_usa_la_celda_del_punto_y_solo_ensayos_cercanos(self):
-        r = self.post(lat=21.05, lon=-102.5, has_irrigation=False)  # ~5.6 km del ensayo cercano
+        r = self.post(lat=21.05, lon=-102.5)  # ~5.6 km del ensayo cercano
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data['celda']['id'], self.celda)
         self.assertEqual(r.data['panorama']['inicio_lluvias']['mediana'], '06-24')
@@ -139,8 +139,12 @@ class RecomendacionEnPuntoTests(TestCase):
         self.assertEqual(len(r.data['ranking']), 1)
         self.assertEqual(self.post(lat=21.5, lon=-102.5).data['ranking'], [])  # ~55 km de ambos
 
-    def test_sin_ensayos_del_regimen(self):
-        r = self.post(lat=21.05, lon=-102.5, has_irrigation=True)
+    def test_ignora_ensayos_de_riego(self):
+        terreno = Terreno.objects.create(municipio=Municipio.objects.first(), latitud_gps=21.5, longitud_gps=-102.5)
+        ciclo = Ciclo.objects.create(terreno=terreno, hibrido=Hibrido.objects.create(nombre='Riego'),
+                                     year=2024, condicion='Riego')
+        ResultadoLaboratorio.objects.create(ciclo=ciclo, rms=30, ms=35, pc=8.5, gc=3.2, cen=4, fdn=42, cnf=38)
+        r = self.post(lat=21.5, lon=-102.5)  # sobre el ensayo de riego, ~55 km de los de temporal
         self.assertEqual(r.data['alcance'], 'fuera')
         self.assertEqual(r.data['ranking'], [])
 
@@ -591,3 +595,32 @@ class MapaEstadisticasTests(TestCase):
         self.assertEqual(self.total(year='2022,2024'), 2)
         self.assertEqual(self.total(year='2024', marca='asgrow,Pioneer', condicion='Temporal'), 1)
         self.assertEqual(self.total(condicion='Riego'), 0)
+
+
+class PonderacionPorDistanciaTests(TestCase):
+    """Un híbrido en dos ensayos a ~22 km entre sí: 20 t/ha en (21.0, -102.5) y 30 t/ha en (21.2, -102.5)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Jalostotitlán')
+        hibrido = Hibrido.objects.create(nombre='H')
+        for lat, rms in ((21.0, 20), (21.2, 30)):
+            terreno = Terreno.objects.create(municipio=municipio, latitud_gps=lat, longitud_gps=-102.5)
+            ciclo = Ciclo.objects.create(terreno=terreno, hibrido=hibrido, year=2024, condicion='Temporal')
+            ResultadoLaboratorio.objects.create(ciclo=ciclo, rms=rms, ms=35, pc=8.5, gc=3.2, cen=4, fdn=42, cnf=38)
+
+    def rendimiento(self, lat):
+        from .utils.hybrid_recommender import recomendar_hibridos
+        return recomendar_hibridos(lat, -102.5, 1)['ranking'][0]['rendimiento']['historico_dm_ha']
+
+    def test_pesos(self):
+        from .utils.hybrid_recommender import peso_distancia
+        self.assertEqual(peso_distancia(0), 1.0)
+        self.assertAlmostEqual(peso_distancia(25), 0.368, places=3)
+
+    def test_el_ensayo_cercano_pesa_mas(self):
+        cerca_a, medio, cerca_b = self.rendimiento(21.0), self.rendimiento(21.1), self.rendimiento(21.2)
+        # A 22 km el otro ensayo pesa exp(-(22.2/25)²) = 0.45: (20 + 30·0.45) / 1.45 = 23.1
+        self.assertAlmostEqual(cerca_a, 23.1, delta=0.1)
+        self.assertAlmostEqual(medio, 25, delta=0.1)  # a la misma distancia de ambos
+        self.assertAlmostEqual(cerca_b, 26.9, delta=0.1)

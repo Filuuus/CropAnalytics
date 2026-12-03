@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import * as L from 'leaflet';
 
 import { ApiService } from '../services/api.service';
@@ -17,7 +18,7 @@ import { Footer } from '../shared/components/footer/Footer';
 @Component({
   selector: 'app-soil-analysis',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, Header, Footer],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, Header, Footer],
   templateUrl: './soil-analysis.component.html',
   styleUrls: ['./soil-analysis.component.css'],
 })
@@ -43,7 +44,6 @@ export class SoilAnalysisComponent implements OnInit, AfterViewInit, OnDestroy {
     lat: [null, [Validators.required, Validators.min(-90), Validators.max(90)]],
     lon: [null, [Validators.required, Validators.min(-180), Validators.max(180)]],
     extension_ha: [1, [Validators.required, Validators.min(0.01)]],
-    has_irrigation: [false, Validators.required],
     precio_leche: [10.50, [Validators.required, Validators.min(0.01)]],
     precio_ensilaje: [2800, [Validators.required, Validators.min(0)]],
     costo_produccion: [1800, [Validators.required, Validators.min(0)]],
@@ -154,7 +154,6 @@ export class SoilAnalysisComponent implements OnInit, AfterViewInit, OnDestroy {
       lat: v.lat,
       lon: v.lon,
       extension_ha: v.extension_ha,
-      has_irrigation: v.has_irrigation,
       precio_ensilaje: v.precio_ensilaje,
       precio_leche: v.precio_leche,
       costo_produccion: v.costo_produccion,
@@ -177,7 +176,7 @@ export class SoilAnalysisComponent implements OnInit, AfterViewInit, OnDestroy {
   reset(): void {
     this.form.reset({
       lat: null, lon: null,
-      extension_ha: 1, has_irrigation: false,
+      extension_ha: 1,
       precio_leche: 10.50, precio_ensilaje: 2800,
       costo_produccion: 1800, costo_transporte: 150,
     });

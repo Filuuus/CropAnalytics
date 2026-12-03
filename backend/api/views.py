@@ -727,7 +727,9 @@ class RecomendacionHumedadView(APIView):
     Ranking de híbridos estimado en el punto marcado (lat, lon): panorama de humedad de su
     celda SMAP de 9 km y ensayos del mismo régimen a no más de 40 km (hybrid_recommender).
 
-    Cuerpo: lat, lon, extension_ha, has_irrigation y, opcionales, precio_ensilaje,
+    Solo temporal: las parcelas de riego se estiman en /optimizar-semilla/ (Calculadora).
+
+    Cuerpo: lat, lon, extension_ha y, opcionales, precio_ensilaje,
     precio_leche, costo_produccion, costo_transporte.
     Respuesta: ubicacion, celda, panorama (o null si no se ha calculado), condicion,
     alcance (completo | extrapolado | fuera), km_ensayo, ensayos, ranking, aviso.
@@ -746,11 +748,6 @@ class RecomendacionHumedadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        has_irrigation = request.data.get("has_irrigation", False)
-        if isinstance(has_irrigation, str):
-            has_irrigation = has_irrigation.lower() in ("true", "1", "yes")
-        has_irrigation = bool(has_irrigation)
-
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             return Response({"detail": "Coordenadas fuera de rango."}, status=status.HTTP_400_BAD_REQUEST)
         if extension_ha <= 0:
@@ -766,7 +763,6 @@ class RecomendacionHumedadView(APIView):
                 lat=lat,
                 lon=lon,
                 extension_ha=extension_ha,
-                has_irrigation=has_irrigation,
                 precios_mercado=precios,
             )
         except Exception as exc:
