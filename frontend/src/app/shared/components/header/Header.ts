@@ -116,12 +116,6 @@ export class Header {
     }, 260);
   }
 
-  onJefeClick() {
-    this.closeMenus();
-    this.router.navigate(["/captura/jefe"]);
-    this.isUploadMenuOpen.set(false);
-  }
-
   onInvestigadorClick() {
     this.closeMenus();
     this.router.navigate(["/captura/investigador"]);

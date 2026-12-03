@@ -125,8 +125,19 @@ export class Main implements AfterViewInit {
   navigateHybrid = output<string>();
 
   // MILK2024 se calcula solo en el backend (api/utils/milk_calculator.py)
-  calcularLecheHa(ciclo: any): number {
-    return ciclo.leche_ha ?? 0;
+  // null cuando el ciclo no tiene análisis de laboratorio: las gráficas lo omiten en vez de graficar 0.
+  calcularLecheHa(ciclo: any): number | null {
+    return ciclo.leche_ha ?? null;
+  }
+
+  calcularIngresoHa(ciclo: any): number | null {
+    const leche = this.calcularLecheHa(ciclo);
+    return leche === null ? null : leche * this.precioLeche();
+  }
+
+  private promedio(vals: (number | null)[]): number | null {
+    const validos = vals.filter((v): v is number => v !== null);
+    return validos.length ? validos.reduce((a, b) => a + b, 0) / validos.length : null;
   }
 
   // Group selected cycles by hybrid and compute consolidations
@@ -470,7 +481,7 @@ export class Main implements AfterViewInit {
             return this.calcularLecheHa(c);
           }
           if (key === 'ingreso_ha') {
-            return this.calcularLecheHa(c) * this.precioLeche();
+            return this.calcularIngresoHa(c);
           }
           return lab[key] !== undefined ? lab[key] : null;
         };
@@ -653,7 +664,7 @@ export class Main implements AfterViewInit {
                 return this.calcularLecheHa(match);
               }
               if (m === 'ingreso_ha') {
-                return this.calcularLecheHa(match) * this.precioLeche();
+                return this.calcularIngresoHa(match);
               }
               return match?.laboratorio_info?.[m] ?? null;
             });
@@ -668,7 +679,7 @@ export class Main implements AfterViewInit {
                     return this.calcularLecheHa(c);
                   }
                   if (m === 'ingreso_ha') {
-                    return this.calcularLecheHa(c) * this.precioLeche();
+                    return this.calcularIngresoHa(c);
                   }
                   return c.laboratorio_info?.[m];
                 })
@@ -712,11 +723,8 @@ export class Main implements AfterViewInit {
               if (m === 'leche_ha' || m === 'ingreso_ha') {
                 const cycles = s.selected_ciclos || s.ciclos || [];
                 if (cycles.length === 0) return null;
-                const vals = cycles.map((c: any) => {
-                  if (m === 'leche_ha') return this.calcularLecheHa(c);
-                  return this.calcularLecheHa(c) * this.precioLeche();
-                });
-                return vals.reduce((a: number, b: number) => a + b, 0) / vals.length;
+                return this.promedio(cycles.map((c: any) =>
+                  m === 'leche_ha' ? this.calcularLecheHa(c) : this.calcularIngresoHa(c)));
               }
               return s.promedio[m] !== '--' && s.promedio[m] !== undefined ? parseFloat(s.promedio[m]) : null;
             }),
@@ -853,13 +861,8 @@ export class Main implements AfterViewInit {
       // 4. Cálculos Financieros del Modelo MILK2024
       const calculatedData = this.hibridosSeleccionados().map(h => {
         const cycles = h.ciclos_detalle || [];
-        let avgLeche = 0;
-        let avgIngreso = 0;
-        if (cycles.length > 0) {
-          const totalLeche = cycles.reduce((sum: number, c: any) => sum + this.calcularLecheHa(c), 0);
-          avgLeche = totalLeche / cycles.length;
-          avgIngreso = avgLeche * this.precioLeche();
-        }
+        const avgLeche = this.promedio(cycles.map((c: any) => this.calcularLecheHa(c))) ?? 0;
+        const avgIngreso = avgLeche * this.precioLeche();
         return {
           hibrido: h,
           avgLeche,

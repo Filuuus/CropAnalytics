@@ -196,6 +196,21 @@ export class SoilAnalysisComponent implements OnInit, AfterViewInit, OnDestroy {
   get extensionHa(): number { return this.form.get('extension_ha')?.value ?? 1; }
   get precioLeche(): number { return this.form.get('precio_leche')?.value ?? 10.50; }
 
+  /** Bandas P10-P90 y mediana del índice (0-100) como rutas SVG de 366 × 100. */
+  get curva(): { banda: string; mediana: string; hoy: number; inicio: number | null } | null {
+    const b = this.panorama?.bandas;
+    if (!b?.p50?.length) return null;
+    const pts = (serie: number[]) => serie.map((v, i) => `${i},${(100 - v).toFixed(1)}`);
+    const doy = (d: Date) => Math.floor((d.getTime() - new Date(d.getFullYear(), 0, 0).getTime()) / 86400000);
+    const mmdd = this.panorama.inicio_lluvias?.mediana;
+    return {
+      banda: `M${pts(b.p90).join(' L')} L${pts(b.p10).reverse().join(' L')} Z`,
+      mediana: `M${pts(b.p50).join(' L')}`,
+      hoy: doy(new Date()) - 1,
+      inicio: mmdd ? doy(new Date(2023, +mmdd.slice(0, 2) - 1, +mmdd.slice(3))) - 1 : null,
+    };
+  }
+
   /** 'MM-DD' → '17 jun'. */
   fecha(mmdd: string | null): string {
     if (!mmdd) return '—';

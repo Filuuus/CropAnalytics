@@ -4,8 +4,11 @@ from django.contrib.auth import get_user_model
 from rest_framework import filters, mixins, status, viewsets
 import csv
 import io
+from functools import reduce
+from operator import or_
 
 from django.db import transaction
+from django.db.models import Q
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
@@ -586,14 +589,16 @@ class MapaEstadisticasView(APIView):
         ).all()
         
         # Aplicar filtros si existen
+        # Cada filtro acepta varios valores separados por coma (p. ej. year=2023,2024).
         if year:
-            if not year.isdigit():
+            anios = year.split(',')
+            if not all(a.isdigit() for a in anios):
                 raise ValidationError({'year': 'Debe ser un año numérico.'})
-            queryset = queryset.filter(year=int(year))
+            queryset = queryset.filter(year__in=[int(a) for a in anios])
         if marca:
-            queryset = queryset.filter(hibrido__marca__iexact=marca)
+            queryset = queryset.filter(reduce(or_, (Q(hibrido__marca__iexact=m) for m in marca.split(','))))
         if condicion:
-            queryset = queryset.filter(condicion__iexact=condicion)
+            queryset = queryset.filter(reduce(or_, (Q(condicion__iexact=c) for c in condicion.split(','))))
         
         # Agrupar por municipio y calcular estadísticas
         municipios_stats = queryset.values(
@@ -657,7 +662,6 @@ class MapaEstadisticasView(APIView):
 # SOIL MOISTURE ML PIPELINE  (SMAP + Daymet → LSTM → Recommendation)
 # =============================================================================
 from .ml.celdas import RADIO_COMPLETO_KM, RADIO_MAX_KM, centro, fila_col, id_celda
-from .ml.plot_registry import JALISCO_PLOTS
 from .models import PanoramaCelda
 from .utils.geospatial_estimator import calcular_distancia_haversine
 
@@ -709,18 +713,6 @@ class PanoramaView(APIView):
             'indice': 'Índice relativo 0-100 respecto al historial de la propia celda; no es humedad en m³/m³.',
             **panorama.resumen,
         })
-
-
-class PlotListView(APIView):
-    """
-    GET /api/soil-moisture/plots/
-    Lists all 11 pre-loaded Jalisco municipality plots.
-    Useful for frontend map initialisation.
-    """
-    permission_classes = [AllowAny]
-
-    def get(self, request):
-        return Response(JALISCO_PLOTS, status=status.HTTP_200_OK)
 
 
 # =============================================================================

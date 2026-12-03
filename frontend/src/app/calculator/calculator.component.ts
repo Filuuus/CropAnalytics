@@ -1,6 +1,7 @@
 import { Component, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../services/api.service';
 import { Header } from '../shared/components/header/Header';
 import { Footer } from '../shared/components/footer/Footer';
@@ -8,7 +9,7 @@ import { Footer } from '../shared/components/footer/Footer';
 @Component({
   selector: 'app-calculator',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, Header, Footer],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, Header, Footer],
   templateUrl: './calculator.component.html',
   styleUrls: []
 })

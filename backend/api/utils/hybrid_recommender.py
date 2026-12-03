@@ -52,6 +52,7 @@ def recomendar_hibridos(lat: float, lon: float, extension_ha: float, has_irrigat
         "periodo": [pan.anio_inicio, pan.anio_fin],
         "inicio_lluvias": pan.resumen.get("inicio_lluvias"),
         "sequia_floracion": pan.resumen.get("sequia_floracion"),
+        "bandas": pan.resumen.get("bandas"),   # P10/P50/P90 del índice por día del año (1-366)
     } if pan else None
 
     terrenos = (Terreno.objects.filter(ciclos__condicion__iexact=condicion)

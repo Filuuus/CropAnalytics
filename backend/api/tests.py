@@ -568,3 +568,26 @@ class PanoramaApiTests(TestCase):
         self.assertEqual(self.get(lat='abc', lon=-102.5).status_code, 400)
         self.assertEqual(self.get(lon=-102.5).status_code, 400)
         self.assertEqual(self.get(lat=95, lon=-102.5).status_code, 400)
+
+
+class MapaEstadisticasTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Acatic')
+        terreno = Terreno.objects.create(municipio=municipio, latitud_gps=20.74, longitud_gps=-102.83)
+        hibrido = Hibrido.objects.create(nombre='H1', marca='Asgrow')
+        for anio in (2022, 2023, 2024):
+            Ciclo.objects.create(terreno=terreno, hibrido=hibrido, year=anio, condicion='Temporal')
+
+    def total(self, **params):
+        from rest_framework.test import APIClient
+        r = APIClient().get('/api/mapa-estadisticas/', params)
+        self.assertEqual(r.status_code, 200)
+        return sum(f['properties']['total_ciclos'] for f in r.data['features'])
+
+    def test_filtros_con_varios_valores(self):
+        self.assertEqual(self.total(), 3)
+        self.assertEqual(self.total(year='2023'), 1)
+        self.assertEqual(self.total(year='2022,2024'), 2)
+        self.assertEqual(self.total(year='2024', marca='asgrow,Pioneer', condicion='Temporal'), 1)
+        self.assertEqual(self.total(condicion='Riego'), 0)
