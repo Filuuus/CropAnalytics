@@ -401,14 +401,14 @@ def _generar_recomendacion_ensilaje(venta: dict, uso_propio: dict, compra: dict,
     """Genera recomendación textual para el productor."""
     if mejor == 'uso_propio':
         diferencia = uso_propio['utilidad_neta_ha'] - venta['utilidad_neta_ha']
-        return (f"La producción lechera propia genera ${diferencia:,.2f} MXN más por hectárea "
+        return (f"La producción lechera propia genera ${diferencia:,.0f} MXN más por hectárea "
                 f"que vender el ensilaje. Con un ROI de {uso_propio['roi']:.1f}%, "
                 f"es más rentable usar el ensilaje para alimentar vacas lecheras.")
     elif mejor == 'venta':
         return (f"Vender el ensilaje es más rentable con un margen de {venta['margen_utilidad']:.1f}%. "
-                f"Genera ${venta['utilidad_neta_ha']:,.2f} MXN por hectárea sin los costos "
+                f"Genera ${venta['utilidad_neta_ha']:,.0f} MXN por hectárea sin los costos "
                 f"adicionales de la producción lechera.")
     else:
-        return (f"Para productores sin tierra, comprar ensilaje a ${compra['precio_compra_ton_ms']:,.2f} MXN/ton "
-                f"y producir leche genera ${compra['utilidad_neta_ha']:,.2f} MXN/ha equivalente. "
-                f"Precio máximo recomendado: ${compra['precio_maximo_recomendado_ton']:,.2f} MXN/ton.")
+        return (f"Para productores sin tierra, comprar ensilaje a ${compra['precio_compra_ton_ms']:,.0f} MXN/t "
+                f"y producir leche genera ${compra['utilidad_neta_ha']:,.0f} MXN/ha equivalente. "
+                f"Precio máximo recomendado: ${compra['precio_maximo_recomendado_ton']:,.0f} MXN/t.")
