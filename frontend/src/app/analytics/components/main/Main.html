@@ -407,11 +407,11 @@
               <div class="w-px h-4 bg-gray-300 dark:bg-slate-600 mx-1"></div>
               }
 
-              @for (type of ['radar', 'bar', 'line']; track type) {
-              <button (click)="activeChartType.set($any(type))"
-                [class]="activeChartType() === type ? 'bg-white dark:bg-slate-700 shadow text-blue-600' : 'text-gray-400'"
-                class="px-4 py-1.5 rounded-lg text-xs font-bold capitalize transition-all">
-                {{ type }}
+              @for (t of [['radar', 'Radar'], ['bar', 'Barras'], ['line', 'Líneas']]; track t[0]) {
+              <button (click)="activeChartType.set($any(t[0]))"
+                [class]="activeChartType() === t[0] ? 'bg-white dark:bg-slate-700 shadow text-blue-600' : 'text-gray-400'"
+                class="px-4 py-1.5 rounded-lg text-xs font-bold transition-all">
+                {{ t[1] }}
               </button>
               }
               <div class="w-px h-4 bg-gray-300 dark:bg-slate-600 mx-1"></div>

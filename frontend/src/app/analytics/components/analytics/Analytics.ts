@@ -31,14 +31,14 @@ export class Analytics implements OnInit {
     cen: { label: 'Cenizas (CEN)', unit: '%' },
     fdn: { label: 'Fibra detergente neutro (FDN)', unit: '%' },
     cnf: { label: 'Carbohidratos no fibrosos (CNF)', unit: '%' },
-    pem: { label: 'Peso específico (PEM)', unit: ' kg/hl' },
-    pff: { label: 'PFF', unit: '' },
+    pem: { label: 'Plantas emergidas (PEM)', unit: '%' },
+    pff: { label: 'Floración femenina (PFF)', unit: '%' },
     dff: { label: 'Días a floración (DFF)', unit: ' días' },
-    ucaff: { label: 'UCAFF', unit: '' },
-    npc: { label: 'NPC', unit: '' },
-    ppc: { label: 'PPC', unit: '%' },
-    rmf: { label: 'RMF', unit: '' },
-    rms: { label: 'RMS', unit: '' }
+    ucaff: { label: 'Unidades calor acumuladas (UCAFF)', unit: '' },
+    npc: { label: 'Número de plantas cosechadas (NPC)', unit: '' },
+    ppc: { label: 'Plantas cosechadas (PPC)', unit: '%' },
+    rmf: { label: 'Rendimiento de materia fresca (RMF)', unit: ' t/ha' },
+    rms: { label: 'Rendimiento de materia seca (RMS)', unit: ' t/ha' }
   };
 
   // Data Signals
