@@ -261,7 +261,7 @@ class CicloCapturaSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def create(self, validated_data):
         nombre = validated_data.pop('hibrido_nombre').strip()
-        marca = validated_data.pop('hibrido_marca', '').strip() or None
+        marca = validated_data.pop('hibrido_marca', '').strip().upper() or None
         lab_data = validated_data.pop('laboratorio', None)
         hibrido = (Hibrido.objects.filter(nombre__iexact=nombre, marca__iexact=marca).first() if marca
                    else Hibrido.objects.filter(nombre__iexact=nombre).first())

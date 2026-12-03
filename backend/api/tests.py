@@ -659,3 +659,23 @@ class EfectoDeSitioTests(TestCase):
         self.assertEqual(x2['entorno']['amplificacion'], 2)
         self.assertGreater(x2['ranking'][0]['rendimiento']['estimado_dm_ha'],
                            x1['ranking'][0]['rendimiento']['estimado_dm_ha'])
+
+
+class NormalizarMarcasTests(TestCase):
+    def test_mayusculas_pionner_y_duplicados(self):
+        import importlib
+        from django.apps import apps
+        migracion = importlib.import_module('api.migrations.0007_normalizar_marcas')
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Acatic')
+        terreno = Terreno.objects.create(municipio=municipio, latitud_gps=21.0, longitud_gps=-102.5)
+        alce = Hibrido.objects.create(nombre='Alce', marca='Asgrow ')
+        p1 = Hibrido.objects.create(nombre='P32208W', marca='PIONNER')
+        p2 = Hibrido.objects.create(nombre='P32208W', marca='PIONEER')
+        sin_marca = Hibrido.objects.create(nombre='CRM77', marca=None)
+        Ciclo.objects.create(terreno=terreno, hibrido=p2, year=2024, condicion='Temporal')
+        migracion.normalizar_marcas(apps, None)
+        self.assertEqual(Hibrido.objects.get(pk=alce.pk).marca, 'ASGROW')
+        self.assertEqual(Hibrido.objects.get(pk=p1.pk).marca, 'PIONEER')
+        self.assertFalse(Hibrido.objects.filter(pk=p2.pk).exists())
+        self.assertEqual(Ciclo.objects.get().hibrido_id, p1.pk)   # el ciclo pasa al híbrido que queda
+        self.assertIsNone(Hibrido.objects.get(pk=sin_marca.pk).marca)

@@ -385,7 +385,7 @@ class OptimizarSemillaView(APIView):
         ) if municipio_id or estado_id else {}
 
         ranking = []
-        MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+        MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
         def format_date(d):
             return f"{d.day} de {MESES[d.month - 1]}"
