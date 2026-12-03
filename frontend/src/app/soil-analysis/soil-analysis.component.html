@@ -9,7 +9,7 @@
         Análisis de Suelo por Satélite
       </h1>
       <p class="mt-3 text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
-        Ancla tu parcela en el mapa, indica su extensión y régimen hídrico. El motor de IA estima la humedad del suelo con datos NASA SMAP 2024 y recomienda los mejores híbridos ajustados a tus condiciones reales.
+        Ancla tu parcela en el mapa, indica su extensión y régimen hídrico. Estimamos en tu punto: su celda SMAP de 9 km (humedad 2015-2025 con el modelo LSTM) y los ensayos de campo a no más de 40 km.
       </p>
     </div>
 
@@ -86,13 +86,6 @@
             </div>
           </div>
 
-          <!-- Year -->
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-1">Año de análisis</label>
-            <input type="number" step="1" formControlName="year"
-              class="block w-full rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 py-2 px-3 text-xs text-slate-900 dark:text-white focus:border-blue-500 focus:ring-blue-500 transition-all">
-          </div>
-
           <!-- Economic params -->
           <div class="border-t border-slate-200 dark:border-slate-700 pt-4">
             <h3 class="text-xs font-bold text-slate-600 dark:text-slate-400 mb-3 flex items-center gap-1.5"><span>💰</span> Parámetros Económicos</h3>
@@ -144,7 +137,7 @@
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-150 dark:border-slate-800 overflow-hidden">
           <div class="flex items-center justify-between px-5 pt-4 pb-2">
             <div>
-              <h3 class="text-sm font-bold text-slate-900 dark:text-white">📡 Parcelas de Referencia SMAP · Jalisco 2024</h3>
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white">📡 Tu parcela · Los Altos de Jalisco</h3>
               <p class="text-[10px] text-slate-500 dark:text-slate-400">Haz clic en cualquier punto del mapa para anclar tu parcela</p>
             </div>
           </div>
@@ -152,7 +145,7 @@
           <!-- Map hint overlay when no pin -->
           <div *ngIf="!form.get('lat')?.value" class="px-5 pb-3 pt-1">
             <p class="text-[10px] text-slate-400 dark:text-slate-500 text-center">
-              Los círculos azules son las 11 parcelas SMAP monitoreadas. Tu punto se mostrará en rojo 📍 al hacer clic.
+              Haz clic para marcar tu parcela 📍. Al calcular se muestran su celda SMAP de 9 km y los ensayos usados.
             </p>
           </div>
           <div *ngIf="form.get('lat')?.value" class="px-5 pb-3 pt-1 flex items-center gap-2">
@@ -179,7 +172,7 @@
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
           </svg>
-          <p class="text-sm text-slate-500 dark:text-slate-400">Ejecutando inferencia LSTM sobre datos SMAP 2024…</p>
+          <p class="text-sm text-slate-500 dark:text-slate-400">Calculando el ranking en tu punto…</p>
         </div>
 
         <!-- Error -->
@@ -191,28 +184,26 @@
         <!-- ── RESULTS ──────────────────────────────────────────────────── -->
         <ng-container *ngIf="result && !loading">
 
-          <!-- Snapped plot info -->
-          <div *ngIf="snappedPlot" class="flex items-center gap-3 p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-2xl">
+          <!-- Pin cell and scope -->
+          <div class="flex items-center gap-3 p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-2xl">
             <span class="text-2xl">📡</span>
             <div class="flex-grow">
-              <p class="text-xs font-bold text-blue-800 dark:text-blue-300">Parcela de referencia SMAP más cercana</p>
-              <p class="text-sm font-black text-blue-900 dark:text-blue-200">{{ snappedPlot.name }}</p>
-              <p class="text-[10px] text-blue-600 dark:text-blue-400">{{ snappedPlot.distance_km }} km de tu punto · ID: {{ snappedPlot.smap_id }}</p>
+              <p class="text-xs font-bold text-blue-800 dark:text-blue-300">Celda SMAP de 9 km de tu punto</p>
+              <p class="text-sm font-black text-blue-900 dark:text-blue-200">{{ result.celda.id }}</p>
+              <p class="text-[10px] text-blue-600 dark:text-blue-400">
+                {{ result.ensayos.length }} ensayo(s) de {{ result.condicion | lowercase }} a ≤ 40 km<span *ngIf="result.km_ensayo !== null"> · el más cercano a {{ result.km_ensayo }} km</span>
+              </p>
             </div>
-            <div class="text-right">
-              <p class="text-[9px] text-blue-600 dark:text-blue-400">Año</p>
-              <p class="text-lg font-black text-blue-900 dark:text-blue-200">{{ result.year }}</p>
-            </div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
+              [class.bg-emerald-100]="result.alcance === 'completo'" [class.text-emerald-700]="result.alcance === 'completo'"
+              [class.bg-amber-100]="result.alcance === 'extrapolado'" [class.text-amber-700]="result.alcance === 'extrapolado'"
+              [class.bg-rose-100]="result.alcance === 'fuera'" [class.text-rose-700]="result.alcance === 'fuera'">
+              {{ result.alcance === 'completo' ? 'Ranking completo' : result.alcance === 'extrapolado' ? 'Extrapolado' : 'Sin ensayos' }}
+            </span>
           </div>
 
-          <!-- SM Warning -->
-          <div *ngIf="smWarning" class="p-4 bg-amber-50 dark:bg-amber-950/20 border-l-4 border-amber-400 rounded-2xl">
-            <p class="text-xs font-semibold text-amber-800 dark:text-amber-300">{{ smWarning }}</p>
-          </div>
-
-          <!-- Projection note -->
-          <div *ngIf="notaProyeccion" class="p-3 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
-            <p class="text-[10px] text-slate-500 dark:text-slate-400 italic">ℹ️ {{ notaProyeccion }}</p>
+          <div *ngIf="result.aviso" class="p-4 bg-amber-50 dark:bg-amber-950/20 border-l-4 border-amber-400 rounded-2xl">
+            <p class="text-xs font-semibold text-amber-800 dark:text-amber-300">{{ result.aviso }}</p>
           </div>
 
           <!-- Hybrid ranking list -->
@@ -261,7 +252,7 @@
           <!-- No hybrids -->
           <div *ngIf="ranking.length === 0 && result" class="p-6 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 rounded-3xl text-center">
             <span class="text-3xl">📭</span>
-            <p class="mt-2 text-xs font-bold text-amber-800 dark:text-amber-300">{{ result.error || 'No se encontraron híbridos para estas condiciones.' }}</p>
+            <p class="mt-2 text-xs font-bold text-amber-800 dark:text-amber-300">{{ result.aviso || 'No se encontraron híbridos para estas condiciones.' }}</p>
           </div>
 
         </ng-container>
@@ -270,59 +261,34 @@
       <!-- ── RIGHT PANEL: Detail ─────────────────────────────────────── -->
       <div class="lg:col-span-3 space-y-5">
 
-        <!-- SM Profile card -->
-        <div *ngIf="smProfile" class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 p-5">
+        <!-- Moisture outlook of the pin cell -->
+        <div *ngIf="result && !loading" class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 p-5">
           <div class="flex items-center gap-2 mb-4">
             <span class="text-xl">💧</span>
-            <h3 class="text-sm font-black text-slate-900 dark:text-white">Perfil de Humedad del Suelo</h3>
+            <h3 class="text-sm font-black text-slate-900 dark:text-white">Panorama de humedad de la celda</h3>
           </div>
-
-          <!-- Suitability badge -->
-          <div class="mb-4 p-3 rounded-2xl border-2 text-center"
-            [class.border-emerald-400]="suitabilityColor(smProfile.rainfed_suitability) === 'emerald'"
-            [class.bg-emerald-50]="suitabilityColor(smProfile.rainfed_suitability) === 'emerald'"
-            [class.dark:bg-emerald-950]="suitabilityColor(smProfile.rainfed_suitability) === 'emerald'"
-            [class.border-blue-400]="suitabilityColor(smProfile.rainfed_suitability) === 'blue'"
-            [class.bg-blue-50]="suitabilityColor(smProfile.rainfed_suitability) === 'blue'"
-            [class.dark:bg-blue-950]="suitabilityColor(smProfile.rainfed_suitability) === 'blue'"
-            [class.border-amber-400]="suitabilityColor(smProfile.rainfed_suitability) === 'amber'"
-            [class.bg-amber-50]="suitabilityColor(smProfile.rainfed_suitability) === 'amber'"
-            [class.dark:bg-amber-950]="suitabilityColor(smProfile.rainfed_suitability) === 'amber'"
-            [class.border-rose-400]="suitabilityColor(smProfile.rainfed_suitability) === 'rose'"
-            [class.bg-rose-50]="suitabilityColor(smProfile.rainfed_suitability) === 'rose'"
-            [class.dark:bg-rose-950]="suitabilityColor(smProfile.rainfed_suitability) === 'rose'">
-            <p class="text-2xl font-black text-slate-900 dark:text-white">{{ smProfile.rainfed_suitability }}<span class="text-base font-semibold">/100</span></p>
-            <p class="text-xs font-bold text-slate-600 dark:text-slate-400">Aptitud Temporal: <strong>{{ suitabilityLabel(smProfile.rainfed_suitability) }}</strong></p>
-          </div>
-
-          <div class="space-y-2 text-xs">
-            <div class="flex justify-between items-center">
-              <span class="text-slate-500 dark:text-slate-400">Media Anual SM</span>
-              <strong class="text-slate-800 dark:text-slate-200">{{ smProfile.annual_mean_sm | number:'1.3-4' }} m³/m³</strong>
+          <ng-container *ngIf="panorama as p; else sinPanorama">
+            <div class="mb-4 p-3 rounded-2xl border-2 border-teal-400 bg-teal-50 dark:bg-teal-950/20 text-center">
+              <p class="text-[10px] font-bold text-slate-600 dark:text-slate-400">Inicio de lluvias (mediana {{ p.periodo[0] }}-{{ p.periodo[1] }})</p>
+              <p class="text-2xl font-black text-slate-900 dark:text-white">{{ fecha(p.inicio_lluvias?.mediana) }}</p>
+              <p class="text-[10px] text-slate-500 dark:text-slate-400">Rango: {{ fecha(p.inicio_lluvias?.temprana) }} – {{ fecha(p.inicio_lluvias?.tardia) }}</p>
             </div>
-            <div class="flex justify-between items-center">
-              <span class="text-slate-500 dark:text-slate-400">Media Temp. Crecimiento</span>
-              <strong class="text-slate-800 dark:text-slate-200">{{ smProfile.growing_mean_sm | number:'1.3-4' }} m³/m³</strong>
+            <div class="space-y-2 text-xs">
+              <div class="flex justify-between items-center">
+                <span class="text-slate-500 dark:text-slate-400">Racha seca en floración</span>
+                <strong class="text-slate-800 dark:text-slate-200">
+                  {{ p.sequia_floracion?.probabilidad === null || p.sequia_floracion?.probabilidad === undefined ? '—' : (p.sequia_floracion.probabilidad * 100 | number:'1.0-0') + '%' }}
+                  de {{ p.sequia_floracion?.anios_evaluados ?? 0 }} años
+                </strong>
+              </div>
+              <p class="text-[10px] text-slate-400 dark:text-slate-500 italic">
+                Índice relativo al historial de la celda (modelo LSTM con SMAP y Daymet). El inicio de lluvias está validado contra las fechas de siembra de los ensayos; la racha seca en floración aún no.
+              </p>
             </div>
-            <div class="flex justify-between items-center">
-              <span class="text-slate-500 dark:text-slate-400">Índice de Estrés</span>
-              <strong class="text-slate-800 dark:text-slate-200">{{ (smProfile.stress_index * 100) | number:'1.0-1' }}%</strong>
-            </div>
-            <div class="flex justify-between items-center">
-              <span class="text-slate-500 dark:text-slate-400">Días estrés hídrico</span>
-              <strong class="text-rose-600 dark:text-rose-400">{{ smProfile.growing_dry_days }}</strong>
-            </div>
-            <div class="flex justify-between items-center">
-              <span class="text-slate-500 dark:text-slate-400">Motor de inferencia</span>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                [class.bg-emerald-100]="smProfile.model_backend === 'lstm_frozen'"
-                [class.text-emerald-700]="smProfile.model_backend === 'lstm_frozen'"
-                [class.bg-slate-100]="smProfile.model_backend !== 'lstm_frozen'"
-                [class.text-slate-600]="smProfile.model_backend !== 'lstm_frozen'">
-                {{ smProfile.model_backend === 'lstm_frozen' ? '🤖 LSTM' : '📡 SMAP' }}
-              </span>
-            </div>
-          </div>
+          </ng-container>
+          <ng-template #sinPanorama>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Esta celda no tiene panorama calculado (fuera del área con ensayos).</p>
+          </ng-template>
         </div>
 
         <!-- Selected hybrid detail -->
@@ -483,9 +449,9 @@
         </ng-container>
 
         <!-- Empty right panel placeholder -->
-        <div *ngIf="!smProfile" class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 p-6 text-center min-h-[200px] flex flex-col items-center justify-center">
+        <div *ngIf="!result" class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 p-6 text-center min-h-[200px] flex flex-col items-center justify-center">
           <span class="text-4xl mb-2">💧</span>
-          <p class="text-xs text-slate-400 dark:text-slate-500">El perfil de humedad del suelo y el detalle del híbrido seleccionado aparecerán aquí.</p>
+          <p class="text-xs text-slate-400 dark:text-slate-500">El panorama de humedad de tu celda y el detalle del híbrido seleccionado aparecerán aquí.</p>
         </div>
 
       </div>

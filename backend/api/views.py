@@ -732,46 +732,13 @@ from .utils.hybrid_recommender import recomendar_hibridos
 class RecomendacionHumedadView(APIView):
     """
     POST /api/recomendacion-humedad/
-    --------------------------------
-    Accepts user plot parameters and returns a ranked list of hybrid varieties
-    scored against both MILK2024 performance and estimated soil moisture
-    compatibility.
+    Ranking de híbridos estimado en el punto marcado (lat, lon): panorama de humedad de su
+    celda SMAP de 9 km y ensayos del mismo régimen a no más de 40 km (hybrid_recommender).
 
-    Request body:
-        {
-          "lat":           20.74,           # GPS pin latitude
-          "lon":           -102.83,         # GPS pin longitude
-          "extension_ha":  5.0,             # plot size in hectares
-          "has_irrigation": false,          # true = "Riego", false = "Temporal"
-          "year":          2024,            # optional, default 2024
-          "precio_ensilaje": 2800.0,        # optional market price overrides
-          "precio_leche":    10.50,
-          "costo_produccion": 1800.0,
-          "costo_transporte": 150.0
-        }
-
-    Response 200:
-        {
-          "snapped_plot":    { id, smap_id, name, lat, lon, distance_km },
-          "sm_profile":      { annual_mean_sm, growing_mean_sm, stress_index,
-                               rainfed_suitability, is_real_data, model_backend },
-          "sm_warning":      str | null,
-          "condicion":       "Temporal" | "Riego",
-          "year":            int,
-          "extension_ha":    float,
-          "ranking":         [
-            {
-              "hibrido":               { id, nombre, marca },
-              "n_ciclos_historicos":   int,
-              "rendimiento":           { historico_dm_ha, total_dm_plot, avg_dff },
-              "bromatologia":          { ms, cp, ee, ash, ndf },
-              "milk2024":              { ... },
-              "analisis_economico":    { ... },
-              "score":                 float
-            }, …
-          ],
-          "nota_proyeccion": str | null
-        }
+    Cuerpo: lat, lon, extension_ha, has_irrigation y, opcionales, precio_ensilaje,
+    precio_leche, costo_produccion, costo_transporte.
+    Respuesta: ubicacion, celda, panorama (o null si no se ha calculado), condicion,
+    alcance (completo | extrapolado | fuera), km_ensayo, ensayos, ranking, aviso.
     """
     permission_classes = [AllowAny]
 
@@ -792,11 +759,8 @@ class RecomendacionHumedadView(APIView):
             has_irrigation = has_irrigation.lower() in ("true", "1", "yes")
         has_irrigation = bool(has_irrigation)
 
-        try:
-            year = int(request.data.get("year", 2024))
-        except (TypeError, ValueError):
-            year = 2024
-
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return Response({"detail": "Coordenadas fuera de rango."}, status=status.HTTP_400_BAD_REQUEST)
         if extension_ha <= 0:
             return Response(
                 {"detail": "'extension_ha' debe ser mayor que cero."},
@@ -811,13 +775,7 @@ class RecomendacionHumedadView(APIView):
                 lon=lon,
                 extension_ha=extension_ha,
                 has_irrigation=has_irrigation,
-                year=year,
                 precios_mercado=precios,
-            )
-        except FileNotFoundError as exc:
-            return Response(
-                {"detail": f"Archivo de datos no encontrado: {exc}"},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         except Exception as exc:
             return Response(

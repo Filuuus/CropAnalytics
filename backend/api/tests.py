@@ -88,24 +88,64 @@ class PuntuacionHibridosTests(SimpleTestCase):
         return {'hibrido': {'nombre': nombre}, '_leche_ton': leche_ton, '_rendimiento': rendimiento,
                 '_ndf': 45.0, '_consistency': 0.8}
 
-    def orden(self, suitability, riego):
+    def test_pesos_fijos(self):
         from .utils.hybrid_recommender import _puntuar
-        # A rinde más, B tiene mejor calidad nutricional; NDF y consistencia iguales.
-        ranking = _puntuar([self.candidato('A', 1300, 25), self.candidato('B', 1500, 18)], suitability, riego)
-        return [h['hibrido']['nombre'] for h in ranking]
-
-    def test_pesos_por_banda_de_humedad(self):
-        self.assertEqual(self.orden(40, riego=False), ['B', 'A'])  # sequía: calidad 0.40 > rendimiento 0.20
-        self.assertEqual(self.orden(70, riego=False), ['A', 'B'])  # buena humedad: rendimiento 0.45 > 0.25
-        self.assertEqual(self.orden(40, riego=True), ['A', 'B'])   # con riego: pesos base 0.35 > 0.30
+        # A rinde más, B tiene mejor calidad nutricional: rendimiento 0.35 > calidad 0.30.
+        ranking = _puntuar([self.candidato('A', 1300, 25), self.candidato('B', 1500, 18)])
+        self.assertEqual([h['hibrido']['nombre'] for h in ranking], ['A', 'B'])
 
     def test_mejor_en_todo_obtiene_puntaje_maximo(self):
         from .utils.hybrid_recommender import _puntuar
-        for suitability in (40, 50, 70):
-            mejor = dict(self.candidato('M', 1500, 25), _ndf=40.0, _consistency=0.9)
-            ranking = _puntuar([mejor, self.candidato('P', 1300, 18)], suitability, False)
-            self.assertEqual(ranking[0]['score'], 10000.0)  # los pesos de cada banda suman 1
-            self.assertEqual(ranking[1]['score'], 0.0)
+        mejor = dict(self.candidato('M', 1500, 25), _ndf=40.0, _consistency=0.9)
+        ranking = _puntuar([mejor, self.candidato('P', 1300, 18)])
+        self.assertEqual(ranking[0]['score'], 10000.0)  # los pesos suman 1
+        self.assertEqual(ranking[1]['score'], 0.0)
+
+
+class RecomendacionEnPuntoTests(TestCase):
+    """Ensayo de temporal en (21.0, -102.5) y otro a ~111 km en (22.0, -102.5)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from .ml.celdas import fila_col, id_celda
+        from .models import PanoramaCelda
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='San Miguel el Alto')
+        for lat, nombre in ((21.0, 'Cerca'), (22.0, 'Lejos')):
+            terreno = Terreno.objects.create(municipio=municipio, latitud_gps=lat, longitud_gps=-102.5)
+            ciclo = Ciclo.objects.create(terreno=terreno, hibrido=Hibrido.objects.create(nombre=nombre),
+                                         year=2024, condicion='Temporal')
+            ResultadoLaboratorio.objects.create(ciclo=ciclo, rms=24, ms=35, pc=8.5, gc=3.2, cen=4, fdn=42, cnf=38)
+        cls.celda = id_celda(*fila_col(21.05, -102.5))
+        PanoramaCelda.objects.create(celda_id=cls.celda, anio_inicio=2015, anio_fin=2025, modelo='lstm_frozen',
+                                     resumen={'inicio_lluvias': {'mediana': '06-24'}})
+
+    def post(self, **datos):
+        from rest_framework.test import APIClient
+        return APIClient().post('/api/recomendacion-humedad/', {'extension_ha': 2, **datos}, format='json')
+
+    def test_usa_la_celda_del_punto_y_solo_ensayos_cercanos(self):
+        r = self.post(lat=21.05, lon=-102.5, has_irrigation=False)  # ~5.6 km del ensayo cercano
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['celda']['id'], self.celda)
+        self.assertEqual(r.data['panorama']['inicio_lluvias']['mediana'], '06-24')
+        self.assertEqual(r.data['alcance'], 'completo')
+        self.assertEqual([h['hibrido']['nombre'] for h in r.data['ranking']], ['Cerca'])
+        self.assertEqual(r.data['ranking'][0]['rendimiento']['total_dm_plot'], 48.0)
+
+    def test_extrapolado_y_fuera(self):
+        r = self.post(lat=21.3, lon=-102.5)  # ~33 km
+        self.assertEqual(r.data['alcance'], 'extrapolado')
+        self.assertIsNone(r.data['panorama'])
+        self.assertEqual(len(r.data['ranking']), 1)
+        self.assertEqual(self.post(lat=21.5, lon=-102.5).data['ranking'], [])  # ~55 km de ambos
+
+    def test_sin_ensayos_del_regimen(self):
+        r = self.post(lat=21.05, lon=-102.5, has_irrigation=True)
+        self.assertEqual(r.data['alcance'], 'fuera')
+        self.assertEqual(r.data['ranking'], [])
+
+    def test_coordenadas_fuera_de_rango(self):
+        self.assertEqual(self.post(lat=95, lon=-102.5).status_code, 400)
 
 
 class GestionUsuariosTests(TestCase):
