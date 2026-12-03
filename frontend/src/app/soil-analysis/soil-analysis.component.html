@@ -101,7 +101,7 @@
             </button>
             <button *ngIf="result" type="button" (click)="reset()"
               class="w-full flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 active:scale-[0.98] transition-all cursor-pointer text-xs">
-              Nueva Consulta
+              Nueva consulta
             </button>
           </div>
         </form>
@@ -221,7 +221,7 @@
                     <div class="bg-amber-400"  [style.flex]="h.score_breakdown.consistencia"       title="Consistencia"></div>
                   </div>
                 </div>
-                <span class="flex-shrink-0 text-[10px] font-black text-slate-400 dark:text-slate-500">Score {{ h.score | number:'1.0-0' }}</span>
+                <span class="flex-shrink-0 text-[10px] font-black text-slate-400 dark:text-slate-500">Puntaje {{ h.score | number:'1.0-0' }}</span>
               </button>
             </div>
           </div>
@@ -340,7 +340,7 @@
 
           <!-- Score breakdown -->
           <div *ngIf="h.score_breakdown" class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 p-5">
-            <h5 class="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">Desglose de Puntuación</h5>
+            <h5 class="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">Desglose de puntuación</h5>
             <div class="space-y-2">
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-purple-400 flex-shrink-0"></span>

@@ -238,6 +238,6 @@ export class SoilAnalysisComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   scenarioName(s: string): string {
-    return ({ venta: 'Vender Ensilaje', uso_propio: 'Usar en Lechería', compra: 'Comprar Ensilaje' } as any)[s] ?? s;
+    return ({ venta: 'Vender ensilaje', uso_propio: 'Usar en lechería', compra: 'Comprar ensilaje' } as any)[s] ?? s;
   }
 }

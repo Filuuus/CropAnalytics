@@ -25,15 +25,15 @@ export class Analytics implements OnInit {
   private apiService = inject(ApiService);
 
   labConfig: { [key: string]: { label: string, unit: string } } = {
-    ms: { label: 'Rendimiento Seco (MS)', unit: '%' },
-    pc: { label: 'Proteína Cruda (PC)', unit: '%' },
-    gc: { label: 'Grasa/Ext. Etéreo (GC)', unit: '%' },
+    ms: { label: 'Materia seca (MS)', unit: '%' },
+    pc: { label: 'Proteína cruda (PC)', unit: '%' },
+    gc: { label: 'Grasa (GC)', unit: '%' },
     cen: { label: 'Cenizas (CEN)', unit: '%' },
-    fdn: { label: 'Fibra D.N. (FDN)', unit: '%' },
-    cnf: { label: 'Carbohidratos (CNF)', unit: '%' },
-    pem: { label: 'Peso Específico (PEM)', unit: ' kg/hl' },
+    fdn: { label: 'Fibra detergente neutro (FDN)', unit: '%' },
+    cnf: { label: 'Carbohidratos no fibrosos (CNF)', unit: '%' },
+    pem: { label: 'Peso específico (PEM)', unit: ' kg/hl' },
     pff: { label: 'PFF', unit: '' },
-    dff: { label: 'DFF', unit: '%' },
+    dff: { label: 'Días a floración (DFF)', unit: ' días' },
     ucaff: { label: 'UCAFF', unit: '' },
     npc: { label: 'NPC', unit: '' },
     ppc: { label: 'PPC', unit: '%' },
@@ -166,7 +166,7 @@ export class Analytics implements OnInit {
     const grouped = cycles.reduce((acc: any, ciclo: any) => {
       const marca = (ciclo.hibrido_marca && ciclo.hibrido_marca.trim() !== '') 
         ? ciclo.hibrido_marca 
-        : 'Sin Marca Registrada';
+        : 'Sin marca registrada';
       const hibrido = ciclo.hibrido_nombre || 'Desconocido';
       
       if (!acc[marca]) {
@@ -370,7 +370,7 @@ export class Analytics implements OnInit {
   enfocarEnTabla(hibrido_nombre: string) {
     const cycle = this.filteredCiclos().find((c: any) => c.hibrido_nombre === hibrido_nombre);
     if (!cycle) return;
-    const marca = (cycle.hibrido_marca && cycle.hibrido_marca.trim() !== '') ? cycle.hibrido_marca : 'Sin Marca Registrada';
+    const marca = (cycle.hibrido_marca && cycle.hibrido_marca.trim() !== '') ? cycle.hibrido_marca : 'Sin marca registrada';
 
     // Expand Marca by removing from collapsedMarcas
     const collapsedM = new Set(this.collapsedMarcas());
@@ -444,7 +444,7 @@ export class Analytics implements OnInit {
     if (typeof nombre === 'string') {
       const cycle = this.filteredCiclos().find((c: any) => c.hibrido_nombre === nombre);
       if (cycle) {
-        const marca = (cycle.hibrido_marca && cycle.hibrido_marca.trim() !== '') ? cycle.hibrido_marca : 'Sin Marca Registrada';
+        const marca = (cycle.hibrido_marca && cycle.hibrido_marca.trim() !== '') ? cycle.hibrido_marca : 'Sin marca registrada';
         this.toggleHibridoSelection(marca, nombre);
       }
     }

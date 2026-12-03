@@ -281,9 +281,9 @@ export class CalculatorComponent {
 
   getScenarioName(scenario: string): string {
     const nameMap: { [key: string]: string } = {
-      'venta': 'Vender Ensilaje',
-      'uso_propio': 'Usar en Lechería',
-      'compra': 'Comprar Ensilaje'
+      'venta': 'Vender ensilaje',
+      'uso_propio': 'Usar en lechería',
+      'compra': 'Comprar ensilaje'
     };
     return nameMap[scenario] || scenario;
   }
