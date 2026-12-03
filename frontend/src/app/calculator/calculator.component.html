@@ -210,7 +210,7 @@
               <div class="flex-grow">
                 <h4 class="text-xs font-black text-rose-800 dark:text-rose-300 uppercase tracking-wider">Costo de oportunidad</h4>
                 <p class="text-xs text-rose-700 dark:text-rose-400 mt-1 leading-relaxed">
-                  El híbrido <strong class="text-rose-900 dark:text-rose-200 font-extrabold">{{ hibridoSuperior.hibrido | nombreHibrido }}</strong> es superior. Al sembrarlo en lugar de <strong class="text-slate-800 dark:text-slate-200">{{ hibridoInferior.hibrido | nombreHibrido }}</strong>, ganas <strong class="text-rose-950 dark:text-rose-200 font-black text-sm">{{ comparacionDiferencia | currency:'MXN':'$':'1.0-0' }} MXN</strong> adicionales de ingreso bruto en tus <strong class="text-rose-950 dark:text-rose-200">{{ hectareas }} ha</strong>.
+                  El híbrido <strong class="text-rose-900 dark:text-rose-200 font-extrabold">{{ hibridoSuperior.hibrido | nombreHibrido }}</strong> es superior. Al sembrarlo en lugar de <strong class="text-slate-800 dark:text-slate-200">{{ hibridoInferior.hibrido | nombreHibrido }}</strong>, ganas <strong class="text-rose-950 dark:text-rose-200 font-black text-sm">{{ comparacionDiferencia | currency:'MXN':'$':'1.0-0' }} MXN</strong> adicionales de ingreso bruto en <strong class="text-rose-950 dark:text-rose-200">{{ hectareas }} ha</strong>.
                 </p>
               </div>
             </div>
@@ -252,16 +252,16 @@
                   
                   <div class="mt-4 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl space-y-2">
                     <div class="flex justify-between items-center text-xs">
-                      <span class="text-slate-500 dark:text-slate-400">Leche/Ha:</span>
-                      <strong class="text-emerald-600 dark:text-emerald-400 font-black">{{ hibridoA.leche_ha | number:'1.0-0' }} Kg</strong>
+                      <span class="text-slate-500 dark:text-slate-400">Leche/ha:</span>
+                      <strong class="text-emerald-600 dark:text-emerald-400 font-black">{{ hibridoA.leche_ha | number:'1.0-0' }} kg</strong>
                     </div>
                     <div class="flex justify-between items-center text-xs">
                       <span class="text-slate-500 dark:text-slate-400">Rendimiento histórico:</span>
                       <strong class="text-slate-700 dark:text-slate-300 text-[10px]">{{ hibridoA.rendimiento_real_esperado | number:'1.1-2' }} t MS/ha</strong>
                     </div>
                     <div class="flex justify-between items-center text-xs pt-1.5 border-t border-slate-200/50 dark:border-slate-800/50">
-                      <span class="text-slate-500 dark:text-slate-400">Ingreso proyectado:</span>
-                      <strong class="text-emerald-600 dark:text-emerald-400 font-black text-sm">{{ (hibridoA.leche_ha * hectareas * precioLeche) | currency:'MXN':'$':'1.0-0' }} MXN</strong>
+                      <span class="text-slate-500 dark:text-slate-400">Ingreso:</span>
+                      <strong class="whitespace-nowrap text-emerald-600 dark:text-emerald-400 font-black text-sm">{{ (hibridoA.leche_ha * hectareas * precioLeche) | currency:'MXN':'$':'1.0-0' }} MXN</strong>
                     </div>
                   </div>
 
@@ -281,11 +281,11 @@
                     <strong class="text-[10px] text-slate-700 dark:text-slate-300">{{ hibridoA.valores_bromatologicos_promedio.ms }}%</strong>
                   </div>
                   <div class="bg-slate-50 dark:bg-slate-900/30 p-1 rounded">
-                    <span class="block text-[8px] text-slate-400">CP</span>
+                    <span class="block text-[8px] text-slate-400">PC</span>
                     <strong class="text-[10px] text-slate-700 dark:text-slate-300">{{ hibridoA.valores_bromatologicos_promedio.cp }}%</strong>
                   </div>
                   <div class="bg-slate-50 dark:bg-slate-900/30 p-1 rounded">
-                    <span class="block text-[8px] text-slate-400">NDF</span>
+                    <span class="block text-[8px] text-slate-400">FDN</span>
                     <strong class="text-[10px] text-slate-700 dark:text-slate-300">{{ hibridoA.valores_bromatologicos_promedio.ndf }}%</strong>
                   </div>
                 </div>
@@ -325,16 +325,16 @@
                   
                   <div class="mt-4 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl space-y-2">
                     <div class="flex justify-between items-center text-xs">
-                      <span class="text-slate-500 dark:text-slate-400">Leche/Ha:</span>
-                      <strong class="text-indigo-600 dark:text-indigo-400 font-black">{{ hibridoB.leche_ha | number:'1.0-0' }} Kg</strong>
+                      <span class="text-slate-500 dark:text-slate-400">Leche/ha:</span>
+                      <strong class="text-indigo-600 dark:text-indigo-400 font-black">{{ hibridoB.leche_ha | number:'1.0-0' }} kg</strong>
                     </div>
                     <div class="flex justify-between items-center text-xs">
                       <span class="text-slate-500 dark:text-slate-400">Rendimiento histórico:</span>
                       <strong class="text-slate-700 dark:text-slate-300 text-[10px]">{{ hibridoB.rendimiento_real_esperado | number:'1.1-2' }} t MS/ha</strong>
                     </div>
                     <div class="flex justify-between items-center text-xs pt-1.5 border-t border-slate-200/50 dark:border-slate-800/50">
-                      <span class="text-slate-500 dark:text-slate-400">Ingreso proyectado:</span>
-                      <strong class="text-indigo-600 dark:text-indigo-400 font-black text-sm">{{ (hibridoB.leche_ha * hectareas * precioLeche) | currency:'MXN':'$':'1.0-0' }} MXN</strong>
+                      <span class="text-slate-500 dark:text-slate-400">Ingreso:</span>
+                      <strong class="whitespace-nowrap text-indigo-600 dark:text-indigo-400 font-black text-sm">{{ (hibridoB.leche_ha * hectareas * precioLeche) | currency:'MXN':'$':'1.0-0' }} MXN</strong>
                     </div>
                   </div>
 
@@ -354,11 +354,11 @@
                     <strong class="text-[10px] text-slate-700 dark:text-slate-300">{{ hibridoB.valores_bromatologicos_promedio.ms }}%</strong>
                   </div>
                   <div class="bg-slate-50 dark:bg-slate-900/30 p-1 rounded">
-                    <span class="block text-[8px] text-slate-400">CP</span>
+                    <span class="block text-[8px] text-slate-400">PC</span>
                     <strong class="text-[10px] text-slate-700 dark:text-slate-300">{{ hibridoB.valores_bromatologicos_promedio.cp }}%</strong>
                   </div>
                   <div class="bg-slate-50 dark:bg-slate-900/30 p-1 rounded">
-                    <span class="block text-[8px] text-slate-400">NDF</span>
+                    <span class="block text-[8px] text-slate-400">FDN</span>
                     <strong class="text-[10px] text-slate-700 dark:text-slate-300">{{ hibridoB.valores_bromatologicos_promedio.ndf }}%</strong>
                   </div>
                 </div>
@@ -560,7 +560,7 @@
                 <div class="grid grid-cols-2 gap-4">
                   <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-xl">
                     <p class="text-[9px] text-slate-500 dark:text-slate-400 mb-1">Rendimiento MS/ha</p>
-                    <p class="text-lg font-black text-slate-900 dark:text-white">{{ hibridoA.analisis_economico.escenario_venta.rendimiento_ms_ha | number:'1.1-2' }} Ton</p>
+                    <p class="text-lg font-black text-slate-900 dark:text-white">{{ hibridoA.analisis_economico.escenario_venta.rendimiento_ms_ha | number:'1.1-2' }} t</p>
                   </div>
                   <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-xl">
                     <p class="text-[9px] text-slate-500 dark:text-slate-400 mb-1">Precio de venta/t MS</p>
@@ -595,11 +595,11 @@
                 <div class="grid grid-cols-2 gap-4">
                   <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-xl">
                     <p class="text-[9px] text-slate-500 dark:text-slate-400 mb-1">Rendimiento MS/ha</p>
-                    <p class="text-lg font-black text-slate-900 dark:text-white">{{ hibridoA.analisis_economico.escenario_uso_propio.rendimiento_ms_ha | number:'1.1-2' }} Ton</p>
+                    <p class="text-lg font-black text-slate-900 dark:text-white">{{ hibridoA.analisis_economico.escenario_uso_propio.rendimiento_ms_ha | number:'1.1-2' }} t</p>
                   </div>
                   <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-xl">
                     <p class="text-[9px] text-slate-500 dark:text-slate-400 mb-1">Producción de leche/ha</p>
-                    <p class="text-lg font-black text-slate-900 dark:text-white">{{ hibridoA.analisis_economico.escenario_uso_propio.produccion_leche_ha | number:'1.0-0' }} Kg</p>
+                    <p class="text-lg font-black text-slate-900 dark:text-white">{{ hibridoA.analisis_economico.escenario_uso_propio.produccion_leche_ha | number:'1.0-0' }} kg</p>
                   </div>
                   <div class="p-4 bg-emerald-50 dark:bg-emerald-950/20 rounded-xl">
                     <p class="text-[9px] text-emerald-600 dark:text-emerald-400 mb-1">Ingreso por leche/ha</p>
@@ -615,7 +615,7 @@
                   </div>
                   <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-xl">
                     <p class="text-[9px] text-slate-500 dark:text-slate-400 mb-1">Valor implícito del ensilaje</p>
-                    <p class="text-lg font-black text-slate-900 dark:text-white">{{ hibridoA.analisis_economico.escenario_uso_propio.valor_implicito_ensilaje_ton | currency:'MXN':'$':'1.0-0' }}/Ton</p>
+                    <p class="text-lg font-black text-slate-900 dark:text-white">{{ hibridoA.analisis_economico.escenario_uso_propio.valor_implicito_ensilaje_ton | currency:'MXN':'$':'1.0-0' }}/t</p>
                   </div>
                   <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-xl">
                     <p class="text-[9px] text-slate-500 dark:text-slate-400 mb-1">ROI</p>
@@ -630,7 +630,7 @@
                 <div class="grid grid-cols-2 gap-4">
                   <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-xl">
                     <p class="text-[9px] text-slate-500 dark:text-slate-400 mb-1">Necesidad MS/ha</p>
-                    <p class="text-lg font-black text-slate-900 dark:text-white">{{ hibridoA.analisis_economico.escenario_compra.necesidad_ms_ha | number:'1.1-2' }} Ton</p>
+                    <p class="text-lg font-black text-slate-900 dark:text-white">{{ hibridoA.analisis_economico.escenario_compra.necesidad_ms_ha | number:'1.1-2' }} t</p>
                   </div>
                   <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-xl">
                     <p class="text-[9px] text-slate-500 dark:text-slate-400 mb-1">Precio de compra/t MS</p>
@@ -650,7 +650,7 @@
                   </div>
                   <div class="p-4 bg-amber-50 dark:bg-amber-950/20 rounded-xl col-span-2">
                     <p class="text-[9px] text-amber-600 dark:text-amber-400 mb-1">💡 Precio máximo recomendado</p>
-                    <p class="text-xl font-black text-amber-700 dark:text-amber-400">{{ hibridoA.analisis_economico.escenario_compra.precio_maximo_recomendado_ton | currency:'MXN':'$':'1.0-0' }}/Ton</p>
+                    <p class="text-xl font-black text-amber-700 dark:text-amber-400">{{ hibridoA.analisis_economico.escenario_compra.precio_maximo_recomendado_ton | currency:'MXN':'$':'1.0-0' }}/t</p>
                     <p class="text-[9px] text-slate-500 dark:text-slate-400 mt-1">Para mantener un margen del 20%</p>
                   </div>
                   <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-xl">
@@ -671,7 +671,7 @@
                 <span class="text-[9px] font-bold uppercase tracking-wider text-emerald-100">Leche por hectárea</span>
                 <div class="mt-3 flex items-baseline gap-1">
                   <span class="text-2xl font-black">{{ hibridoA.leche_ha | number:'1.0-0' }}</span>
-                  <span class="text-xs">Kg/Ha</span>
+                  <span class="text-xs">kg/ha</span>
                 </div>
               </div>
 
@@ -764,10 +764,10 @@
       <div class="lg:col-span-3 bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800/80 p-6 flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-slate-800/60">
-            <h3 class="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
+            <h3 class="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
               <span>🏆</span> Ranking de híbridos
             </h3>
-            <span class="text-[9px] font-bold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 rounded-full">
+            <span class="shrink-0 whitespace-nowrap text-[9px] font-bold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 rounded-full">
               {{ ranking.length }} híbridos
             </span>
           </div>
@@ -820,7 +820,7 @@
                     {{ item.hibrido | nombreHibrido }}
                   </h4>
                   <span class="text-[9px] font-semibold text-slate-400 mt-0.5 block">
-                    {{ item.leche_ha | number:'1.0-0' }} Kg/Ha
+                    {{ item.leche_ha | number:'1.0-0' }} kg/ha
                   </span>
                 </div>
               </div>

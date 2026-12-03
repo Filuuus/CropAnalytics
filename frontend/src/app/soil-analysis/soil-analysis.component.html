@@ -310,17 +310,17 @@
 
             <!-- Yield band -->
             <div class="mt-4 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl space-y-2">
-              <div class="flex justify-between items-center text-xs">
+              <div class="flex justify-between items-center gap-3 text-xs">
                 <span class="text-slate-500">Rendimiento estimado en tu punto</span>
-                <strong class="text-slate-900 dark:text-white">{{ h.rendimiento.estimado_dm_ha | number:'1.1-1' }} t MS/ha</strong>
+                <strong class="whitespace-nowrap text-slate-900 dark:text-white">{{ h.rendimiento.estimado_dm_ha | number:'1.1-1' }} t MS/ha</strong>
               </div>
-              <div class="flex justify-between items-center text-xs">
+              <div class="flex justify-between items-center gap-3 text-xs">
                 <span class="text-slate-500">Promedio de sus ensayos (sin ajustar por sitio)</span>
-                <strong class="text-slate-700 dark:text-slate-300">{{ h.rendimiento.historico_dm_ha | number:'1.1-1' }} t MS/ha</strong>
+                <strong class="whitespace-nowrap text-slate-700 dark:text-slate-300">{{ h.rendimiento.historico_dm_ha | number:'1.1-1' }} t MS/ha</strong>
               </div>
-              <div class="flex justify-between items-center text-xs">
+              <div class="flex justify-between items-center gap-3 text-xs">
                 <span class="text-slate-500">Total parcela ({{ extensionHa }} ha)</span>
-                <strong class="text-blue-700 dark:text-blue-300">{{ h.rendimiento.total_dm_plot | number:'1.1-1' }} t MS</strong>
+                <strong class="whitespace-nowrap text-blue-700 dark:text-blue-300">{{ h.rendimiento.total_dm_plot | number:'1.1-1' }} t MS</strong>
               </div>
             </div>
 
@@ -393,8 +393,8 @@
               </div>
             </div>
             <p class="mt-3 text-[9px] text-slate-400 dark:text-slate-600 italic">
-              Pesos ajustados según aptitud hídrica del sitio.
-              Bajo déficit hídrico se pondera más calidad y digestibilidad; con buena humedad, se prioriza productividad.
+              Pesos fijos: productividad 35%, calidad nutricional 30%, digestibilidad 20% y consistencia 15%;
+              cada señal se compara entre los híbridos evaluados.
             </p>
           </div>
 
