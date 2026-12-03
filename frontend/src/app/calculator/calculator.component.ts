@@ -5,11 +5,12 @@ import { RouterLink } from '@angular/router';
 import { ApiService } from '../services/api.service';
 import { Header } from '../shared/components/header/Header';
 import { Footer } from '../shared/components/footer/Footer';
+import { NombreHibridoPipe } from '../shared/pipes/nombre-hibrido.pipe';
 
 @Component({
   selector: 'app-calculator',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, Header, Footer],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, Header, Footer, NombreHibridoPipe],
   templateUrl: './calculator.component.html',
   styleUrls: []
 })

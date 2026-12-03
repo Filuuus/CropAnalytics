@@ -14,11 +14,12 @@ import * as L from 'leaflet';
 import { ApiService } from '../services/api.service';
 import { Header } from '../shared/components/header/Header';
 import { Footer } from '../shared/components/footer/Footer';
+import { NombreHibridoPipe } from '../shared/pipes/nombre-hibrido.pipe';
 
 @Component({
   selector: 'app-soil-analysis',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink, Header, Footer],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, Header, Footer, NombreHibridoPipe],
   templateUrl: './soil-analysis.component.html',
   styleUrls: ['./soil-analysis.component.css'],
 })

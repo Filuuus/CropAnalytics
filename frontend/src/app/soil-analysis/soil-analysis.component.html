@@ -221,7 +221,7 @@
                   {{ i + 1 }}
                 </span>
                 <div class="flex-grow min-w-0">
-                  <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ h.hibrido.marca }} – {{ h.hibrido.nombre }}</p>
+                  <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ h.hibrido | nombreHibrido }}</p>
                   <p class="text-[10px] text-slate-500 dark:text-slate-400">
                     Leche: <strong class="text-blue-600 dark:text-blue-400">{{ h.milk2024.leche_ha | number:'1.0-0' }} kg/ha</strong> ·
                     Rend.: {{ h.rendimiento.estimado_dm_ha | number:'1.1-1' }} t MS/ha · ensayo a {{ h.km_ensayo_mas_cercano | number:'1.0-1' }} km
@@ -289,15 +289,8 @@
                   <span [class.text-emerald-600]="cl.vs_region_pct >= 0" [class.text-rose-600]="cl.vs_region_pct < 0">({{ pct(cl.vs_region_pct) }} vs. la región)</span>
                 </strong>
               </div>
-              <div class="flex justify-between items-center">
-                <span class="text-slate-500 dark:text-slate-400">Racha seca en floración</span>
-                <strong class="text-slate-800 dark:text-slate-200">
-                  {{ p.sequia_floracion?.probabilidad === null || p.sequia_floracion?.probabilidad === undefined ? '—' : (p.sequia_floracion.probabilidad * 100 | number:'1.0-0') + '%' }}
-                  de {{ p.sequia_floracion?.anios_evaluados ?? 0 }} años
-                </strong>
-              </div>
               <p class="text-[10px] text-slate-400 dark:text-slate-500 italic">
-                Índice relativo al historial de la celda (modelo LSTM con SMAP y Daymet). El inicio de lluvias está validado contra las fechas de siembra de los ensayos; la racha seca en floración aún no.
+                Índice relativo al historial de la celda (modelo LSTM con SMAP y Daymet). El inicio de lluvias está validado contra las fechas de siembra de los ensayos.
               </p>
             </div>
           </ng-container>
@@ -312,7 +305,7 @@
           <!-- Header -->
           <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 p-5">
             <span class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block mb-1">Híbrido #{{ selectedHybridIdx + 1 }} seleccionado</span>
-            <h4 class="text-base font-black text-slate-900 dark:text-white leading-tight">{{ h.hibrido.marca }} – {{ h.hibrido.nombre }}</h4>
+            <h4 class="text-base font-black text-slate-900 dark:text-white leading-tight">{{ h.hibrido | nombreHibrido }}</h4>
             <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{{ h.n_ciclos_historicos }} {{ h.n_ciclos_historicos === 1 ? 'ciclo histórico' : 'ciclos históricos' }}</p>
 
             <!-- Yield band -->
