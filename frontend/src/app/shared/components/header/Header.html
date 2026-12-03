@@ -14,12 +14,15 @@
         >Inicio</a
       >
       <a
-        routerLink="/dashboard" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="closeMenus()"
-        class="nav-link nav-feature nav-milk"
+        routerLink="/calculator" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="closeMenus()"
+        class="nav-link"
+        >Calculadora</a
       >
-        <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-        WISCONSIN MILK 2024
-      </a>
+      <a
+        routerLink="/soil-analysis" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="closeMenus()"
+        class="nav-link"
+        >Análisis de suelo</a
+      >
       <a
         routerLink="/analytics" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="closeMenus()"
         class="nav-link"
@@ -30,19 +33,12 @@
         class="nav-link"
         >Registro</a
       >
-      <a
-        routerLink="/soil-analysis" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="closeMenus()"
-        class="nav-link nav-feature nav-smap"
-      >
-        <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-        SMAP Análisis
-      </a>
       @if (authService.isAuthenticated()) {
       <div class="upload-group" (click)="$event.stopPropagation()">
         <a
           routerLink="/captura/investigador" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="closeMenus()"
           class="nav-link"
-          >Subir Datos</a
+          >Captura</a
         >
       </div>
       }
@@ -54,7 +50,7 @@
       >
       }
       <a routerLink="/about" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="closeMenus()" class="nav-link"
-        >Nosotros</a
+        >Equipo</a
       >
     </nav>
 

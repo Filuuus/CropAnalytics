@@ -24,7 +24,7 @@ describe('Soil analysis submit button', () => {
     for (const loading of [false, true, false, true, false]) {
       fixture.componentInstance.loading = loading;
       fixture.changeDetectorRef.detectChanges();
-      expect(button.textContent?.trim()).toBe(loading ? 'Analizando...' : 'Analizar Parcela');
+      expect(button.textContent?.trim()).toBe(loading ? 'Analizando...' : 'Analizar parcela');
       expect(button.querySelectorAll('svg').length).toBe(1);
       expect(button.disabled).toBe(loading);
       expect(button.getAttribute('aria-busy')).toBe(String(loading));

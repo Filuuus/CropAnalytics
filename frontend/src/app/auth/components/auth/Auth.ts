@@ -189,7 +189,7 @@ export class Auth implements AfterViewInit {
     if (this.isRegisterMode()) {
       return "No se pudo crear la cuenta. Revisa los datos.";
     }
-    return "No se pudo iniciar sesion.";
+    return "No se pudo iniciar sesión.";
   }
 
   isControlInvalid(controlName: "name" | "email" | "password"): boolean {

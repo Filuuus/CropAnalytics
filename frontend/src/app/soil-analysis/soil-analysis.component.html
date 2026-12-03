@@ -1,15 +1,14 @@
+<div class="ca-page">
 <header-1></header-1>
 
-<main class="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 transition-colors duration-300 py-12 px-4 sm:px-6 lg:px-8">
+<main class="ca-container">
   <div class="w-full px-4 sm:px-6">
 
     <!-- Page header -->
-    <div class="text-center mb-10">
-      <h1 class="text-4xl md:text-5xl font-black tracking-tight bg-gradient-to-r from-blue-600 to-teal-500 dark:from-blue-400 dark:to-teal-400 bg-clip-text text-transparent">
-        Análisis de Suelo por Satélite
-      </h1>
-      <p class="mt-3 text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
-        Ancla tu parcela de temporal en el mapa e indica su extensión. Estimamos en tu punto: su celda SMAP de 9 km (humedad 2015-2025 con el modelo LSTM) y los ensayos de campo a no más de 40 km.
+    <div class="mb-8">
+      <h1 class="ca-title">Análisis de suelo por satélite</h1>
+      <p class="ca-subtitle">
+        Marca tu parcela de temporal en el mapa. Estimamos en tu punto: su celda SMAP de 9 km (humedad 2015-2025 con el modelo LSTM) y los ensayos de campo a no más de 40 km.
       </p>
     </div>
 
@@ -17,10 +16,10 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
       <!-- ── LEFT PANEL: Form ──────────────────────────────────────────── -->
-      <div class="lg:col-span-3 bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-150 dark:border-slate-800 p-6 transition-all hover:shadow-2xl">
+      <div class="lg:col-span-3 bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-200 dark:border-slate-800 p-6 transition-all hover:shadow-2xl">
         <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-100 dark:border-slate-800/60">
           <div>
-            <h2 class="text-lg font-bold text-slate-900 dark:text-white">Tu Parcela</h2>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">Tu parcela</h2>
             <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Haz clic en el mapa para anclar</p>
           </div>
           <button type="button" (click)="reset()" class="text-[10px] font-semibold text-rose-600 hover:text-rose-700 transition-colors flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/20 cursor-pointer">
@@ -66,28 +65,28 @@
 
           <!-- Economic params -->
           <div class="border-t border-slate-200 dark:border-slate-700 pt-4">
-            <h3 class="text-xs font-bold text-slate-600 dark:text-slate-400 mb-3 flex items-center gap-1.5"><span>💰</span> Parámetros Económicos</h3>
+            <h3 class="text-xs font-bold text-slate-600 dark:text-slate-400 mb-3 flex items-center gap-1.5"><span>💰</span> Parámetros económicos</h3>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-1">Precio Leche ($/L)</label>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-1">Precio de la leche ($/L)</label>
             <input type="number" step="0.1" formControlName="precio_leche" class="block w-full rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 py-2 px-3 text-xs text-slate-900 dark:text-white focus:border-blue-500 focus:ring-blue-500 transition-all">
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-1">Precio Ensilaje ($/Ton MS)</label>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-1">Precio del ensilaje ($/t MS)</label>
             <input type="number" step="50" formControlName="precio_ensilaje" class="block w-full rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 py-2 px-3 text-xs text-slate-900 dark:text-white focus:border-blue-500 focus:ring-blue-500 transition-all">
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-1">Costo Producción ($/Ha)</label>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-1">Costo de producción ($/ha)</label>
             <input type="number" step="50" formControlName="costo_produccion" class="block w-full rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 py-2 px-3 text-xs text-slate-900 dark:text-white focus:border-blue-500 focus:ring-blue-500 transition-all">
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-1">Costo Transporte ($/Ton)</label>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-gray-300 mb-1">Costo de transporte ($/t)</label>
             <input type="number" step="10" formControlName="costo_transporte" class="block w-full rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 py-2 px-3 text-xs text-slate-900 dark:text-white focus:border-blue-500 focus:ring-blue-500 transition-all">
           </div>
 
           <div class="pt-2 flex flex-col gap-2">
             <button type="submit" [disabled]="loading" [attr.aria-busy]="loading"
-              class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-500 to-teal-500 hover:from-blue-600 hover:to-teal-600 text-white font-bold py-3 px-4 rounded-xl shadow-md active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer text-xs">
+              class="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400 text-white font-bold py-3 px-4 rounded-xl shadow-md active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer text-xs">
               @if (!loading) {
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 shrink-0" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 21l8.982-11.825H14l1-6.175L6 14.825H10l-.187 1.079Z" />
@@ -98,7 +97,7 @@
                   <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
               }
-              <span>{{ loading ? 'Analizando...' : 'Analizar Parcela' }}</span>
+              <span>{{ loading ? 'Analizando...' : 'Analizar parcela' }}</span>
             </button>
             <button *ngIf="result" type="button" (click)="reset()"
               class="w-full flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 active:scale-[0.98] transition-all cursor-pointer text-xs">
@@ -112,7 +111,7 @@
       <div class="lg:col-span-6 space-y-6">
 
         <!-- Map card -->
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-150 dark:border-slate-800 overflow-hidden">
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div class="flex items-center justify-between px-5 pt-4 pb-2">
             <div>
               <h3 class="text-sm font-bold text-slate-900 dark:text-white">📡 Tu parcela · Los Altos de Jalisco</h3>
@@ -134,14 +133,14 @@
         </div>
 
         <!-- Empty / loading state -->
-        <div *ngIf="!result && !error && !loading" class="bg-gradient-to-br from-slate-800 to-slate-900 rounded-3xl p-8 text-center text-white border border-slate-700/50 shadow-2xl flex flex-col items-center justify-center min-h-[260px]">
+        <div *ngIf="!result && !error && !loading" class="bg-white dark:bg-slate-900 rounded-3xl p-8 text-center border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col items-center justify-center min-h-[260px]">
           <div class="w-16 h-16 rounded-full bg-blue-500/10 flex items-center justify-center mb-4 border border-blue-500/30 text-blue-400 animate-pulse">
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-8 h-8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M15.59 14.37a6 6 0 0 1-5.84 7.38v-4.8m5.84-2.58a14.98 14.98 0 0 0 6.16-12.12A14.98 14.98 0 0 0 9.631 8.41m5.96 5.96a14.926 14.926 0 0 1-5.841 2.58m-.119-8.54a6 6 0 0 0-7.381 5.84h4.8m2.581-5.84a14.927 14.927 0 0 0-2.58 5.84m2.699 2.7c-.103.021-.207.041-.311.06a15.09 15.09 0 0 1-2.448-2.448 14.9 14.9 0 0 1 .06-.312m-2.24 2.39a4.493 4.493 0 0 0-1.757 4.306 4.493 4.493 0 0 0 4.306-1.758M16.5 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" />
             </svg>
           </div>
-          <h3 class="text-xl font-black text-white mb-2">Análisis de Humedad Satelital</h3>
-          <p class="text-sm text-slate-400 max-w-md">Ancla tu parcela en el mapa, configura los parámetros y haz clic en <strong class="text-white">Analizar Parcela</strong>.</p>
+          <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-2">Análisis de humedad satelital</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-400 max-w-md">Marca tu parcela en el mapa, configura los parámetros y haz clic en <strong class="text-slate-900 dark:text-white">Analizar parcela</strong>.</p>
         </div>
 
         <!-- Loading -->
@@ -188,7 +187,7 @@
           <div *ngIf="ranking.length > 0" class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 overflow-hidden">
             <div class="px-5 pt-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
-                <h3 class="text-sm font-black text-slate-900 dark:text-white">Ranking de Híbridos</h3>
+                <h3 class="text-sm font-black text-slate-900 dark:text-white">Ranking de híbridos</h3>
                 <p class="text-[10px] text-slate-500">Régimen: <strong>{{ result.condicion }}</strong> · {{ ranking.length }} híbridos evaluados</p>
               </div>
               <span class="text-2xl">🌽</span>
@@ -392,7 +391,7 @@
 
           <!-- Economic recommendation -->
           <div *ngIf="h.analisis_economico?.recomendacion" class="p-4 rounded-2xl border-2 border-indigo-200 dark:border-indigo-800 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-950/20 dark:to-purple-950/20">
-            <h4 class="text-xs font-black text-indigo-800 dark:text-indigo-300 uppercase tracking-wider mb-2 flex items-center gap-1.5"><span>💡</span>Recomendación Económica</h4>
+            <h4 class="text-xs font-black text-indigo-800 dark:text-indigo-300 uppercase tracking-wider mb-2 flex items-center gap-1.5"><span>💡</span>Recomendación económica</h4>
             <p class="text-[10px] text-indigo-700 dark:text-indigo-400 leading-relaxed mb-3">{{ h.analisis_economico.recomendacion.justificacion }}</p>
             <div class="grid grid-cols-2 gap-2">
               <div class="bg-white/50 dark:bg-slate-900/30 p-2 rounded-xl text-center">
@@ -456,3 +455,4 @@
 </main>
 
 <footer-1></footer-1>
+</div>

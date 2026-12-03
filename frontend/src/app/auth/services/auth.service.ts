@@ -132,9 +132,9 @@ export class AuthService {
 
   dashboardFor(role: UserRole | null = this.role()): string {
     if (role === 'INVESTIGADOR') {
-      return '/dashboard-investigador';
+      return '/analytics';
     }
-    return '/dashboard-jefe';
+    return '/calculator';
   }
 
   redirectByRole(): void {

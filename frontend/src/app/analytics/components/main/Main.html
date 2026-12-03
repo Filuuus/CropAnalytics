@@ -9,7 +9,7 @@
         Modo Productor
       </button>
       <button (click)="viewMode.set('investigador')"
-        [class]="viewMode() === 'investigador' ? 'bg-white dark:bg-slate-700 shadow text-blue-700 dark:text-blue-400 font-bold' : 'text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-200'"
+        [class]="viewMode() === 'investigador' ? 'bg-white dark:bg-slate-700 shadow text-green-700 dark:text-green-400 font-bold' : 'text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-200'"
         class="px-6 py-2 rounded-md text-sm transition-all duration-200">
         Modo Investigador
       </button>
@@ -22,9 +22,9 @@
 
     <!-- Header -->
     <div>
-      <h1 class="text-3xl font-bold text-gray-900 dark:text-slate-100 leading-tight">Sentineli - Análisis Ejecutivo</h1>
-      <p class="text-gray-600 dark:text-slate-400 mt-2">
-        Compare el desempeño agronómico entre diferentes híbridos y parcelas
+      <h1 class="ca-title">Analíticas</h1>
+      <p class="ca-subtitle">
+        Compara el desempeño agronómico y económico de los híbridos en los ensayos registrados.
       </p>
     </div>
 
@@ -122,7 +122,7 @@
 
       <!-- KPIs: A/B Comparison Engine (Opportunity Cost) -->
       @if (comparison().mode === 'empty') {
-        <div class="ca-card flex flex-col items-center justify-center p-8 text-center rounded-3xl dark:bg-slate-900 dark:border-slate-800 h-full min-h-[350px] shadow-md border border-slate-100 dark:border-slate-850">
+        <div class="ca-card flex flex-col items-center justify-center p-8 text-center rounded-3xl dark:bg-slate-900 dark:border-slate-800 h-full min-h-[350px] shadow-md border border-slate-100 dark:border-slate-800">
           <div class="p-4 bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 rounded-full mb-4">
             <!-- Setup/Info Icon -->
             <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-slate-405 dark:text-slate-500 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -137,7 +137,7 @@
       } @else {
         <div class="flex flex-col gap-6 h-full">
           <!-- Tarjeta 1: Rendimiento MS -->
-          <div class="ca-card flex flex-col p-6 rounded-3xl dark:bg-slate-900 dark:border-slate-800 shadow-md border border-slate-100 dark:border-slate-850 transition-all duration-300 hover:scale-[1.01]">
+          <div class="ca-card flex flex-col p-6 rounded-3xl dark:bg-slate-900 dark:border-slate-800 shadow-md border border-slate-100 dark:border-slate-800 transition-all duration-300 hover:scale-[1.01]">
             <!-- Fila superior -->
             <div class="flex items-center justify-between mb-4 border-b border-slate-100 dark:border-slate-800/80 pb-3">
               <div class="flex items-center gap-2.5">
@@ -156,19 +156,19 @@
             <!-- Fila media -->
             @if (comparison().mode === 'single') {
               <div class="flex flex-col items-center justify-center py-4">
-                <span class="text-[10px] font-bold text-slate-450 dark:text-slate-400 uppercase tracking-wider">{{ comparison().hibridoA.hibrido_nombre }}</span>
-                <span class="text-3xl font-black text-slate-850 dark:text-white mt-1">{{ comparison().hibridoA.rmsKg | number:'1.0-0' }} <span class="text-sm font-bold text-slate-500">kg/ha</span></span>
+                <span class="text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider">{{ comparison().hibridoA.hibrido_nombre }}</span>
+                <span class="text-3xl font-black text-slate-800 dark:text-white mt-1">{{ comparison().hibridoA.rmsKg | number:'1.0-0' }} <span class="text-sm font-bold text-slate-500">kg/ha</span></span>
               </div>
             } @else {
               <div class="grid grid-cols-2 gap-4 border-b border-dashed border-slate-200 dark:border-slate-800/80 pb-3.5">
                 <!-- El Ganador (Izquierda) -->
-                <div class="flex flex-col border-r border-slate-150 dark:border-slate-800 pr-2">
+                <div class="flex flex-col border-r border-slate-200 dark:border-slate-800 pr-2">
                   <span class="text-[9px] font-bold text-emerald-500 dark:text-emerald-400 truncate uppercase tracking-wider">▲ {{ comparison().hibridoA.hibrido_nombre }}</span>
                   <span class="text-base font-black text-slate-800 dark:text-white mt-0.5">{{ comparison().hibridoA.rmsKg | number:'1.0-0' }} <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400">kg/ha</span></span>
                 </div>
                 <!-- El Perdedor (Derecha) -->
                 <div class="flex flex-col pl-2">
-                  <span class="text-[9px] font-medium text-slate-450 dark:text-slate-500 truncate uppercase tracking-wider">▼ {{ comparison().hibridoB.hibrido_nombre }}</span>
+                  <span class="text-[9px] font-medium text-slate-400 dark:text-slate-500 truncate uppercase tracking-wider">▼ {{ comparison().hibridoB.hibrido_nombre }}</span>
                   <span class="text-sm font-medium text-slate-500 dark:text-slate-400 mt-1">{{ comparison().hibridoB.rmsKg | number:'1.0-0' }} <span class="text-[10px] font-normal text-slate-400">kg/ha</span></span>
                 </div>
               </div>
@@ -184,7 +184,7 @@
           </div>
 
           <!-- Tarjeta 2: Potencial Lechero -->
-          <div class="ca-card flex flex-col p-6 rounded-3xl dark:bg-slate-900 dark:border-slate-800 shadow-md border border-slate-100 dark:border-slate-850 transition-all duration-300 hover:scale-[1.01]">
+          <div class="ca-card flex flex-col p-6 rounded-3xl dark:bg-slate-900 dark:border-slate-800 shadow-md border border-slate-100 dark:border-slate-800 transition-all duration-300 hover:scale-[1.01]">
             <!-- Fila superior -->
             <div class="flex items-center justify-between mb-4 border-b border-slate-100 dark:border-slate-800/80 pb-3">
               <div class="flex items-center gap-2.5">
@@ -203,19 +203,19 @@
             <!-- Fila media -->
             @if (comparison().mode === 'single') {
               <div class="flex flex-col items-center justify-center py-4">
-                <span class="text-[10px] font-bold text-slate-450 dark:text-slate-400 uppercase tracking-wider">{{ comparison().hibridoA.hibrido_nombre }}</span>
-                <span class="text-3xl font-black text-slate-850 dark:text-white mt-1">{{ comparison().hibridoA.leche | number:'1.0-0' }} <span class="text-sm font-bold text-slate-500">kg Leche/ha</span></span>
+                <span class="text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider">{{ comparison().hibridoA.hibrido_nombre }}</span>
+                <span class="text-3xl font-black text-slate-800 dark:text-white mt-1">{{ comparison().hibridoA.leche | number:'1.0-0' }} <span class="text-sm font-bold text-slate-500">kg Leche/ha</span></span>
               </div>
             } @else {
               <div class="grid grid-cols-2 gap-4 border-b border-dashed border-slate-200 dark:border-slate-800/80 pb-3.5">
                 <!-- El Ganador (Izquierda) -->
-                <div class="flex flex-col border-r border-slate-150 dark:border-slate-800 pr-2">
+                <div class="flex flex-col border-r border-slate-200 dark:border-slate-800 pr-2">
                   <span class="text-[9px] font-bold text-emerald-500 dark:text-emerald-400 truncate uppercase tracking-wider">▲ {{ comparison().hibridoA.hibrido_nombre }}</span>
                   <span class="text-base font-black text-slate-800 dark:text-white mt-0.5">{{ comparison().hibridoA.leche | number:'1.0-0' }} <span class="text-[10px] font-medium text-slate-500 dark:text-slate-400">kg/ha</span></span>
                 </div>
                 <!-- El Perdedor (Derecha) -->
                 <div class="flex flex-col pl-2">
-                  <span class="text-[9px] font-medium text-slate-450 dark:text-slate-500 truncate uppercase tracking-wider">▼ {{ comparison().hibridoB.hibrido_nombre }}</span>
+                  <span class="text-[9px] font-medium text-slate-400 dark:text-slate-500 truncate uppercase tracking-wider">▼ {{ comparison().hibridoB.hibrido_nombre }}</span>
                   <span class="text-sm font-medium text-slate-500 dark:text-slate-400 mt-1">{{ comparison().hibridoB.leche | number:'1.0-0' }} <span class="text-[10px] font-normal text-slate-400">kg/ha</span></span>
                 </div>
               </div>
@@ -240,7 +240,7 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
                 </div>
-                <span class="text-[10px] font-black text-emerald-650 dark:text-emerald-400 uppercase tracking-widest">Ingreso Bruto Proyectado</span>
+                <span class="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-widest">Ingreso Bruto Proyectado</span>
               </div>
               <span class="text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                 {{ comparison().mode === 'single' ? 'Individual' : (comparison().mode === 'ab' ? 'Comparativa A/B' : 'Mejor vs Peor') }}
@@ -250,8 +250,8 @@
             <!-- Fila media -->
             @if (comparison().mode === 'single') {
               <div class="flex flex-col items-center justify-center py-4">
-                <span class="text-[10px] font-bold text-slate-450 dark:text-slate-400 uppercase tracking-wider">{{ comparison().hibridoA.hibrido_nombre }}</span>
-                <span class="text-3xl font-black text-emerald-700 dark:text-emerald-350 mt-1">${{ comparison().hibridoA.ingreso | number:'1.0-0' }} <span class="text-sm font-bold text-emerald-600/80 dark:text-emerald-500">MXN/ha</span></span>
+                <span class="text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider">{{ comparison().hibridoA.hibrido_nombre }}</span>
+                <span class="text-3xl font-black text-emerald-700 dark:text-emerald-300 mt-1">${{ comparison().hibridoA.ingreso | number:'1.0-0' }} <span class="text-sm font-bold text-emerald-600/80 dark:text-emerald-500">MXN/ha</span></span>
               </div>
             } @else {
               <div class="grid grid-cols-2 gap-4 border-b border-dashed border-emerald-100/50 dark:border-emerald-900/20 pb-3.5">
@@ -262,7 +262,7 @@
                 </div>
                 <!-- El Perdedor (Derecha) -->
                 <div class="flex flex-col pl-2">
-                  <span class="text-[9px] font-medium text-slate-450 dark:text-slate-500 truncate uppercase tracking-wider">▼ {{ comparison().hibridoB.hibrido_nombre }}</span>
+                  <span class="text-[9px] font-medium text-slate-400 dark:text-slate-500 truncate uppercase tracking-wider">▼ {{ comparison().hibridoB.hibrido_nombre }}</span>
                   <span class="text-sm font-medium text-slate-500 dark:text-slate-400 mt-1">${{ comparison().hibridoB.ingreso | number:'1.0-0' }} <span class="text-[10px] font-normal text-slate-400">MXN/ha</span></span>
                 </div>
               </div>
@@ -287,10 +287,9 @@
     <!-- Header & Controls -->
     <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
       <div>
-        <h1 class="text-3xl font-bold text-gray-900 dark:text-slate-100 leading-tight">Sentineli - Visión Explorador
-          (Investigación)</h1>
-        <p class="text-gray-600 dark:text-slate-400 mt-2">
-          Análisis avanzado multidimensional y cruces de variables agronómicas
+        <h1 class="ca-title">Analíticas: vista de investigación</h1>
+        <p class="ca-subtitle">
+          Cruces multidimensionales de variables agronómicas y de laboratorio.
         </p>
         <button (click)="exportarPDF(dynamicChartCanvas)"
           class="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold transition-all shadow-lg active:scale-95 w-fit mt-4">

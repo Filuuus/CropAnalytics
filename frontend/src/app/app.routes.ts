@@ -11,24 +11,12 @@ export const routes: Routes = [
     children: HomeRoutes,
   },
   {
-    path: "dashboard",
-    loadComponent: () => import("./calculator/calculator.component").then(m => m.CalculatorComponent),
-  },
-  {
-    path: "dashboard-jefe",
-    loadComponent: () => import("./calculator/calculator.component").then(m => m.CalculatorComponent),
-  },
-  {
-    path: "dashboard-investigador",
-    children: AnalyticsRoutes,
-  },
-  {
     path: "analytics",
     children: AnalyticsRoutes,
   },
   {
     path: "auth",
-    children: AuthRoutes,
+    children: [{ path: "", redirectTo: "login", pathMatch: "full" }, ...AuthRoutes],
   },
   {
     path: "captura",
@@ -47,11 +35,6 @@ export const routes: Routes = [
         data: { roles: ["INVESTIGADOR", "JEFE", "SADMIN"] },
       }
     ]
-  },
-  {
-    path: "upload-data",
-    redirectTo: "captura/investigador",
-    pathMatch: "full",
   },
   {
     path: "users-management",

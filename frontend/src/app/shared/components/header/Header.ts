@@ -21,7 +21,6 @@ import { AuthService } from "../../../auth/services/auth.service";
 })
 export class Header {
   readonly isThemeMenuOpen = signal(false);
-  readonly isUploadMenuOpen = signal(false);
   readonly isLogoutDialogOpen = signal(false);
   readonly logoutDialogState = signal<"idle" | "confirming" | "canceling">("idle");
 
@@ -34,7 +33,6 @@ export class Header {
   closeMenus(): void {
     this.isMobileMenuOpen.set(false);
     this.isThemeMenuOpen.set(false);
-    this.isUploadMenuOpen.set(false);
   }
 
   toggleMobileMenu(): void {
@@ -52,39 +50,9 @@ export class Header {
     this.closeMenus();
   }
 
-  onHomeClick() {
-    this.closeMenus();
-    this.router.navigate(["/"]);
-  }
-
-  onDashboardClick() {
-    this.closeMenus();
-    this.router.navigate(["/dashboard"]);
-  }
-
-  onAnalyticsClick() {
-    this.closeMenus();
-    this.router.navigate(["/analytics"]);
-  }
-
   onLoginClick() {
     this.closeMenus();
     this.router.navigate(["/auth/login"]);
-  }
-
-  onUsersClick() {
-    this.closeMenus();
-    this.router.navigate(["/users-management"]);
-  }
-
-  onAboutClick() {
-    this.closeMenus();
-    this.router.navigate(["/about"]);
-  }
-
-  onSoilAnalysisClick() {
-    this.closeMenus();
-    this.router.navigate(["/soil-analysis"]);
   }
 
   onLogoutClick() {
@@ -116,16 +84,6 @@ export class Header {
     }, 260);
   }
 
-  onInvestigadorClick() {
-    this.closeMenus();
-    this.router.navigate(["/captura/investigador"]);
-    this.isUploadMenuOpen.set(false);
-  }
-
-  onUploadDataClick() {
-    this.onInvestigadorClick();
-  }
-
   setTheme(preference: ThemePreference): void {
     this.themeService.setPreference(preference);
     this.isThemeMenuOpen.set(false);
@@ -133,13 +91,8 @@ export class Header {
 
   toggleThemeMenu(): void {
     this.isThemeMenuOpen.update((current) => !current);
-    this.isUploadMenuOpen.set(false);
   }
 
-  toggleUploadMenu(): void {
-    this.isUploadMenuOpen.update((current) => !current);
-    this.isThemeMenuOpen.set(false);
-  }
 
   onDocumentClick(): void {
     this.closeMenus();
