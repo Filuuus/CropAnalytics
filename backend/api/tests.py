@@ -624,3 +624,38 @@ class PonderacionPorDistanciaTests(TestCase):
         self.assertAlmostEqual(cerca_a, 23.1, delta=0.1)
         self.assertAlmostEqual(medio, 25, delta=0.1)  # a la misma distancia de ambos
         self.assertAlmostEqual(cerca_b, 26.9, delta=0.1)
+
+
+class EfectoDeSitioTests(TestCase):
+    """Dos híbridos en dos ensayos a ~22 km: X rinde más en A (21.0) y Y en B (21.2); A rindió más en conjunto."""
+
+    @classmethod
+    def setUpTestData(cls):
+        municipio = Municipio.objects.create(estado=Estado.objects.create(nombre='Jalisco'), nombre='Acatic')
+        x, y = Hibrido.objects.create(nombre='X'), Hibrido.objects.create(nombre='Y')
+        for lat, rms_x, rms_y in ((21.0, 33, 22), (21.2, 20, 30)):
+            terreno = Terreno.objects.create(municipio=municipio, latitud_gps=lat, longitud_gps=-102.5)
+            for hibrido, rms in ((x, rms_x), (y, rms_y)):
+                ciclo = Ciclo.objects.create(terreno=terreno, hibrido=hibrido, year=2024, condicion='Temporal')
+                ResultadoLaboratorio.objects.create(ciclo=ciclo, rms=rms, ms=35, pc=8.5, gc=3.2, cen=4, fdn=42, cnf=38)
+
+    def test_el_orden_y_el_indice_cambian_con_el_sitio(self):
+        from .utils.hybrid_recommender import _ajustar_sitios, recomendar_hibridos
+        a, b = recomendar_hibridos(21.0, -102.5, 1), recomendar_hibridos(21.2, -102.5, 1)
+        self.assertEqual([h['hibrido']['nombre'] for h in a['ranking']], ['X', 'Y'])
+        self.assertEqual([h['hibrido']['nombre'] for h in b['ranking']], ['Y', 'X'])
+        self.assertGreater(a['entorno']['indice'], 1)
+        self.assertLess(b['entorno']['indice'], 1)
+        self.assertEqual(_ajustar_sitios([]), ({}, {}, {}))
+
+    def test_amplificacion_de_demostracion(self):
+        from django.test import override_settings
+        from .utils.hybrid_recommender import recomendar_hibridos
+        with override_settings(DEMO_AMPLIFICACION=1):
+            x1 = recomendar_hibridos(21.0, -102.5, 1)
+        with override_settings(DEMO_AMPLIFICACION=2):
+            x2 = recomendar_hibridos(21.0, -102.5, 1)
+        self.assertAlmostEqual(x2['entorno']['indice'], x1['entorno']['indice'] ** 2, places=2)
+        self.assertEqual(x2['entorno']['amplificacion'], 2)
+        self.assertGreater(x2['ranking'][0]['rendimiento']['estimado_dm_ha'],
+                           x1['ranking'][0]['rendimiento']['estimado_dm_ha'])

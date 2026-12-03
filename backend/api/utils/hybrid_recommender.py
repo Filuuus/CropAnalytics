@@ -6,9 +6,16 @@ hybrid_recommender.py: ranking de híbridos en el punto que marca el usuario.
 2. Se toman los ensayos de campo de temporal a no más de
    RADIO_MAX_KM del punto. Alcance: completo hasta RADIO_COMPLETO_KM, extrapolado hasta
    RADIO_MAX_KM, fuera más lejos (sin ranking).
-3. Por híbrido se promedian rendimiento y bromatología de esos ensayos, ponderando cada ciclo
-   por la distancia de su ensayo al punto (peso_distancia), se corre MILK2024 (datos_milk2024)
-   y se puntúa.
+3. Por híbrido se promedia la bromatología de esos ensayos, ponderando cada ciclo por la
+   distancia de su ensayo al punto (peso_distancia).
+4. El rendimiento se estima en el punto con el efecto de sitio (_ajustar_sitios): con todos los
+   ensayos de temporal se ajusta log(rms) = g_h + e_s + r_hs, donde g_h es el potencial del
+   híbrido en un sitio promedio, e_s qué tan productivo fue el sitio con los híbridos que tuvo
+   (centrado en 0) y r_hs lo que el híbrido rindió de más o de menos en ese sitio. En el punto,
+   e se interpola entre los sitios cercanos (peso_entorno) y r entre los sitios del híbrido,
+   encogido hacia 0 con PESO_PREVIO. Rendimiento = exp(g_h + k·(e_punto + r_punto)), con
+   k = settings.DEMO_AMPLIFICACION (1 sin amplificar).
+5. Se corre MILK2024 (datos_milk2024) con ese rendimiento y se puntúa.
 
 La humedad no ajusta el rendimiento ni los pesos: el LSTM acierta el momento de humectación y
 secado, no el nivel absoluto, y la sequía en floración no está validada (panorama.py). El panorama
@@ -21,6 +28,7 @@ from typing import Optional
 import math
 from collections import defaultdict
 
+from django.conf import settings
 
 from ..ml.celdas import RADIO_COMPLETO_KM, RADIO_MAX_KM, centro, fila_col, id_celda
 from ..utils.geospatial_estimator import calcular_distancia_haversine
@@ -44,6 +52,47 @@ _CAMPOS_LAB = ("ms", "pc", "gc", "cen", "fdn", "cnf", "rms", "dff")
 
 def peso_distancia(km: float) -> float:
     return math.exp(-(km / BANDA_KM) ** 2)
+
+
+# Efecto de sitio en el punto: núcleo más estrecho que el de la bromatología para que el
+# ambiente sea el de los sitios vecinos (6 km 0.78, 12 km 0.37, 20 km 0.06). PESO_PREVIO
+# encoge r hacia 0: con un ensayo del híbrido en el mismo sitio cuenta 2/3 de su r.
+# ponytail: sitio y año van juntos en e_s (cada sitio tiene 1-3 años); separarlos y calibrar
+# la banda con validación cruzada por sitio cuando haya más años por sitio.
+BANDA_ENTORNO_KM = 12
+PESO_PREVIO = 0.5
+
+
+def peso_entorno(km: float) -> float:
+    return math.exp(-(km / BANDA_ENTORNO_KM) ** 2)
+
+
+def _ajustar_sitios(filas: list[tuple[int, int, float]]) -> tuple[dict, dict, dict]:
+    """log(rms) = g[híbrido] + e[sitio] + r[(híbrido, sitio)] por mínimos cuadrados alternados.
+    filas: (sitio, híbrido, rms > 0). e se centra en 0."""
+    if not filas:
+        return {}, {}, {}
+    e: dict = defaultdict(float)
+    g: dict = {}
+    for _ in range(30):
+        por_h = defaultdict(list)
+        for s, h, y in filas:
+            por_h[h].append(math.log(y) - e[s])
+        g = {h: sum(v) / len(v) for h, v in por_h.items()}
+        por_s = defaultdict(list)
+        for s, h, y in filas:
+            por_s[s].append(math.log(y) - g[h])
+        e = {s: sum(v) / len(v) for s, v in por_s.items()}
+        media = sum(e.values()) / len(e)
+        e = defaultdict(float, {s: v - media for s, v in e.items()})
+    por_h = defaultdict(list)
+    for s, h, y in filas:
+        por_h[h].append(math.log(y) - e[s])
+    g = {h: sum(v) / len(v) for h, v in por_h.items()}
+    res = defaultdict(list)
+    for s, h, y in filas:
+        res[(h, s)].append(math.log(y) - g[h] - e[s])
+    return g, e, {k: sum(v) / len(v) for k, v in res.items()}
 
 
 def _promedio_ponderado(valores: list, pesos: list[float]) -> float | None:
@@ -75,6 +124,7 @@ def recomendar_hibridos(lat: float, lon: float, extension_ha: float,
         "inicio_lluvias": pan.resumen.get("inicio_lluvias"),
         "sequia_floracion": pan.resumen.get("sequia_floracion"),
         "bandas": pan.resumen.get("bandas"),   # P10/P50/P90 del índice por día del año (1-366)
+        "clima": pan.resumen.get("clima"),     # lluvia de junio a octubre (Daymet) contra la región
     } if pan else None
 
     terrenos = (Terreno.objects.filter(ciclos__condicion__iexact=condicion)
@@ -97,6 +147,7 @@ def recomendar_hibridos(lat: float, lon: float, extension_ha: float,
         "km_ensayo": km,
         "ensayos": cercanos,
         "extension_ha": extension_ha,
+        "entorno": None,
         "ranking": [],
     }
     if alcance == "fuera":
@@ -124,12 +175,25 @@ def recomendar_hibridos(lat: float, lon: float, extension_ha: float,
     for f in filas:
         por_hibrido[(f["hibrido__id"], f["hibrido__nombre"], f["hibrido__marca"])].append(f)
 
+    # Efecto de sitio con todos los ensayos de temporal (mismos filtros de laboratorio).
+    g, e, r = _ajustar_sitios(list(
+        Ciclo.objects.filter(condicion__iexact=condicion, laboratorio__isnull=False,
+                             laboratorio__fdn__gt=20, laboratorio__rms__gt=0)
+        .values_list("terreno_id", "hibrido_id", "laboratorio__rms")))
+    amp = settings.DEMO_AMPLIFICACION
+    w_sitio = {t: peso_entorno(d) for t, d in km_terreno.items() if t in e}
+    e_punto = sum(w * e[t] for t, w in w_sitio.items()) / sum(w_sitio.values()) if w_sitio else 0.0
+    base["entorno"] = {"indice": round(math.exp(amp * e_punto), 3), "amplificacion": amp}
+
     precios = precios_mercado or {}
     candidates = []
     for (h_id, h_nombre, h_marca), ciclos in por_hibrido.items():
         pesos = [peso_distancia(km_terreno[c["terreno_id"]]) for c in ciclos]
         prom = {k: _promedio_ponderado([c[f"laboratorio__{k}"] for c in ciclos], pesos) for k in _CAMPOS_LAB}
         hist_yield = prom["rms"]
+        local = [(w_sitio[s], r[(h_id, s)]) for s in {c["terreno_id"] for c in ciclos} if (h_id, s) in r]
+        r_punto = sum(w * v for w, v in local) / (sum(w for w, _ in local) + PESO_PREVIO)
+        estimado = math.exp(g[h_id] + amp * (e_punto + r_punto))
         # Con un solo ciclo no hay desviación: se asume CV típico de 0.20.
         n_cy = len(ciclos)
         if n_cy > 1:
@@ -139,7 +203,7 @@ def recomendar_hibridos(lat: float, lon: float, extension_ha: float,
             cv = 0.20
         consistency = round(max(0.0, min(1.0, 1.0 - cv)), 4)
 
-        brom = datos_milk2024(prom["ms"], prom["pc"], prom["gc"], prom["cen"], prom["fdn"], prom["cnf"], hist_yield)
+        brom = datos_milk2024(prom["ms"], prom["pc"], prom["gc"], prom["cen"], prom["fdn"], prom["cnf"], estimado)
         milk = calcular_metricas_milk2024(brom)
         econ = calcular_valor_ensilaje(brom, milk, precios)
 
@@ -148,15 +212,16 @@ def recomendar_hibridos(lat: float, lon: float, extension_ha: float,
             "n_ciclos_historicos": n_cy,
             "km_ensayo_mas_cercano": min(km_terreno[c["terreno_id"]] for c in ciclos),
             "rendimiento": {
+                "estimado_dm_ha": round(estimado, 2),
                 "historico_dm_ha": round(hist_yield, 2),
-                "total_dm_plot": round(hist_yield * extension_ha, 2),
+                "total_dm_plot": round(estimado * extension_ha, 2),
                 "avg_dff": round(prom["dff"] or 65.0, 1),
             },
             "bromatologia": {k: round(brom[k], 2) for k in ("ms", "cp", "ee", "ash", "ndf")},
             "milk2024": milk,
             "analisis_economico": econ,
             "_leche_ton": milk["leche_ton"],
-            "_rendimiento": hist_yield,
+            "_rendimiento": estimado,
             "_ndf": brom["ndf"],
             "_consistency": consistency,
         })

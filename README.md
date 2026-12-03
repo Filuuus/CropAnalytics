@@ -9,7 +9,7 @@ Guadalajara). Antes se llamaba CropAnalytics.
 | Página | Ruta | Qué muestra |
 |---|---|---|
 | Calculadora de rendimiento | `/calculator` | Leche por hectárea (MILK2024) e ingreso de cada híbrido con los ensayos del municipio y régimen hídrico elegidos. |
-| Análisis de suelo | `/soil-analysis` | Para una parcela de temporal marcada en el mapa: su celda SMAP de 9 km, el panorama de humedad 2015-2025 y el ranking de híbridos con los ensayos cercanos, ponderados por distancia. |
+| Análisis de suelo | `/soil-analysis` | Para una parcela de temporal marcada en el mapa: su celda SMAP de 9 km, el panorama de humedad 2015-2025 y el ranking de híbridos con los ensayos cercanos, ponderados por distancia, y el rendimiento estimado en el punto según la productividad de los sitios vecinos. |
 | Analíticas | `/analytics` | Gráficas, mapa por municipio, vista 3D de investigación y reporte en PDF. |
 | Registro | `/registro` | Historial de ciclos y resultados de laboratorio. JEFE y SADMIN corrigen valores y cada cambio queda registrado. |
 | Captura | `/captura/investigador`, `/captura/jefe` | Captura de ensayos (también carga masiva por CSV) y configuración de los campos del formulario. Requiere sesión. |
@@ -17,6 +17,11 @@ Guadalajara). Antes se llamaba CropAnalytics.
 
 - **MILK2024** (`backend/api/utils/milk_calculator.py`): réplica de la hoja oficial de Wisconsin; la
   prueba `test_igual_a_la_hoja_oficial` la compara contra los valores de la hoja.
+- **Efecto de sitio** (`backend/api/utils/hybrid_recommender.py`): con todos los ensayos de temporal
+  se separa el potencial de cada híbrido de qué tan productivo fue cada sitio, y el rendimiento se
+  estima en el punto con los sitios vecinos. Sitio y año aún van juntos (1-3 años por sitio).
+  `DEMO_AMPLIFICACION` en `.env` (1 por defecto) multiplica esas diferencias para demostraciones; con
+  otro valor la página lo avisa.
 - **Alcance**: hasta 25 km de un ensayo el ranking es completo; de 25 a 40 km, extrapolado; más
   lejos no hay datos de ensayos.
 - **Humedad del suelo** (`backend/api/ml/`): un LSTM congelado estima la humedad diaria a partir de

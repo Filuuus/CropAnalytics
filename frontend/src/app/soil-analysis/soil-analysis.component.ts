@@ -217,6 +217,12 @@ export class SoilAnalysisComponent implements OnInit, AfterViewInit, OnDestroy {
     return `${d} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][m - 1]}`;
   }
 
+  /** 12.4 → '+12%', -8 → '-8%'. */
+  pct(x: number): string {
+    const r = Math.round(x);
+    return `${r > 0 ? '+' : ''}${r}%`;
+  }
+
   confidenceClass(c: any): string {
     const map: Record<string, string> = {
       green: 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-400',

@@ -179,6 +179,19 @@
             </span>
           </div>
 
+          <!-- Site productivity at the pin -->
+          <div *ngIf="result.entorno as en" class="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl">
+            <div class="flex items-baseline justify-between gap-3">
+              <p class="text-xs font-bold text-slate-600 dark:text-slate-300">Productividad de la zona</p>
+              <p class="text-2xl font-black" [class.text-emerald-600]="en.indice >= 1" [class.dark:text-emerald-400]="en.indice >= 1"
+                [class.text-rose-600]="en.indice < 1" [class.dark:text-rose-400]="en.indice < 1">{{ pct((en.indice - 1) * 100) }}</p>
+            </div>
+            <p class="text-[10px] text-slate-500 dark:text-slate-400">Rendimiento de los ensayos cercanos contra un sitio promedio de la región. Ajusta el rendimiento estimado de cada híbrido.</p>
+            <p *ngIf="en.amplificacion !== 1" class="mt-2 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+              Demostración: las diferencias entre ubicaciones están amplificadas ×{{ en.amplificacion }}.
+            </p>
+          </div>
+
           <div *ngIf="result.aviso" class="p-4 bg-amber-50 dark:bg-amber-950/20 border-l-4 border-amber-400 rounded-2xl">
             <p class="text-xs font-semibold text-amber-800 dark:text-amber-300">{{ result.aviso }}</p>
           </div>
@@ -211,13 +224,13 @@
                   <p class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ h.hibrido.marca }} – {{ h.hibrido.nombre }}</p>
                   <p class="text-[10px] text-slate-500 dark:text-slate-400">
                     Leche: <strong class="text-blue-600 dark:text-blue-400">{{ h.milk2024.leche_ha | number:'1.0-0' }} kg/ha</strong> ·
-                    Rend.: {{ h.rendimiento.historico_dm_ha | number:'1.1-2' }} t MS/ha · ensayo a {{ h.km_ensayo_mas_cercano | number:'1.0-1' }} km
+                    Rend.: {{ h.rendimiento.estimado_dm_ha | number:'1.1-1' }} t MS/ha · ensayo a {{ h.km_ensayo_mas_cercano | number:'1.0-1' }} km
                   </p>
                   <!-- Mini score bar -->
                   <div class="mt-1.5 flex gap-0.5 h-1.5 rounded-full overflow-hidden w-full" *ngIf="h.score_breakdown">
                     <div class="bg-purple-400" [style.flex]="h.score_breakdown.calidad_nutricional" title="Calidad nutricional"></div>
                     <div class="bg-blue-400"   [style.flex]="h.score_breakdown.productividad"   title="Productividad"></div>
-                    <div class="bg-emerald-400" [style.flex]="h.score_breakdown.digestibilidad_ndf" title="Digestibilidad NDF"></div>
+                    <div class="bg-emerald-400" [style.flex]="h.score_breakdown.digestibilidad_ndf" title="Digestibilidad FDN"></div>
                     <div class="bg-amber-400"  [style.flex]="h.score_breakdown.consistencia"       title="Consistencia"></div>
                   </div>
                 </div>
@@ -269,6 +282,13 @@
               </p>
             </div>
             <div class="space-y-2 text-xs">
+              <div *ngIf="p.clima as cl" class="flex justify-between items-center">
+                <span class="text-slate-500 dark:text-slate-400">Lluvia de junio a octubre (Daymet)</span>
+                <strong class="text-slate-800 dark:text-slate-200">
+                  {{ cl.lluvia_jun_oct_mm | number:'1.0-0' }} mm
+                  <span [class.text-emerald-600]="cl.vs_region_pct >= 0" [class.text-rose-600]="cl.vs_region_pct < 0">({{ pct(cl.vs_region_pct) }} vs. la región)</span>
+                </strong>
+              </div>
               <div class="flex justify-between items-center">
                 <span class="text-slate-500 dark:text-slate-400">Racha seca en floración</span>
                 <strong class="text-slate-800 dark:text-slate-200">
@@ -293,13 +313,17 @@
           <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 p-5">
             <span class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block mb-1">Híbrido #{{ selectedHybridIdx + 1 }} seleccionado</span>
             <h4 class="text-base font-black text-slate-900 dark:text-white leading-tight">{{ h.hibrido.marca }} – {{ h.hibrido.nombre }}</h4>
-            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{{ h.n_ciclos_historicos }} ciclos históricos</p>
+            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{{ h.n_ciclos_historicos }} {{ h.n_ciclos_historicos === 1 ? 'ciclo histórico' : 'ciclos históricos' }}</p>
 
             <!-- Yield band -->
             <div class="mt-4 p-3 bg-slate-50 dark:bg-slate-900/50 rounded-xl space-y-2">
               <div class="flex justify-between items-center text-xs">
-                <span class="text-slate-500">Rendimiento histórico</span>
-                <strong class="text-slate-700 dark:text-slate-300">{{ h.rendimiento.historico_dm_ha | number:'1.1-2' }} t MS/ha</strong>
+                <span class="text-slate-500">Rendimiento estimado en tu punto</span>
+                <strong class="text-slate-900 dark:text-white">{{ h.rendimiento.estimado_dm_ha | number:'1.1-1' }} t MS/ha</strong>
+              </div>
+              <div class="flex justify-between items-center text-xs">
+                <span class="text-slate-500">Promedio de sus ensayos (sin ajustar por sitio)</span>
+                <strong class="text-slate-700 dark:text-slate-300">{{ h.rendimiento.historico_dm_ha | number:'1.1-1' }} t MS/ha</strong>
               </div>
               <div class="flex justify-between items-center text-xs">
                 <span class="text-slate-500">Total parcela ({{ extensionHa }} ha)</span>
@@ -328,11 +352,11 @@
                 <strong class="text-[10px] text-slate-700 dark:text-slate-300">{{ h.bromatologia.ms }}</strong>
               </div>
               <div class="bg-slate-50 dark:bg-slate-900/30 p-1.5 rounded-lg">
-                <span class="block text-[8px] text-slate-400">CP%</span>
+                <span class="block text-[8px] text-slate-400">PC%</span>
                 <strong class="text-[10px] text-slate-700 dark:text-slate-300">{{ h.bromatologia.cp }}</strong>
               </div>
               <div class="bg-slate-50 dark:bg-slate-900/30 p-1.5 rounded-lg">
-                <span class="block text-[8px] text-slate-400">NDF%</span>
+                <span class="block text-[8px] text-slate-400">FDN%</span>
                 <strong class="text-[10px] text-slate-700 dark:text-slate-300">{{ h.bromatologia.ndf }}</strong>
               </div>
             </div>
@@ -352,7 +376,7 @@
               </div>
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-blue-400 flex-shrink-0"></span>
-                <span class="text-[10px] text-slate-600 dark:text-slate-400 flex-shrink-0 w-36">Productividad (SM aj.)</span>
+                <span class="text-[10px] text-slate-600 dark:text-slate-400 flex-shrink-0 w-36">Productividad estimada</span>
                 <div class="flex-grow bg-slate-100 dark:bg-slate-800 rounded-full h-1.5">
                   <div class="bg-blue-400 h-1.5 rounded-full" [style.width.%]="(h.score_breakdown.productividad / h.score * 100)"></div>
                 </div>
@@ -360,7 +384,7 @@
               </div>
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 flex-shrink-0"></span>
-                <span class="text-[10px] text-slate-600 dark:text-slate-400 flex-shrink-0 w-36">Digestibilidad NDF</span>
+                <span class="text-[10px] text-slate-600 dark:text-slate-400 flex-shrink-0 w-36">Digestibilidad FDN</span>
                 <div class="flex-grow bg-slate-100 dark:bg-slate-800 rounded-full h-1.5">
                   <div class="bg-emerald-400 h-1.5 rounded-full" [style.width.%]="(h.score_breakdown.digestibilidad_ndf / h.score * 100)"></div>
                 </div>
