@@ -61,6 +61,7 @@ export class CalculatorComponent {
       next: (data) => {
         this.estados = data;
         this.loadingEstados = false;
+        this.cdr.markForCheck();
       },
       error: (err) => {
         console.error('Error loading estados:', err);
@@ -75,6 +76,7 @@ export class CalculatorComponent {
       next: (data) => {
         this.municipios = data;
         this.loadingMunicipios = false;
+        this.cdr.markForCheck();
       },
       error: (err) => {
         console.error('Error loading municipios:', err);
